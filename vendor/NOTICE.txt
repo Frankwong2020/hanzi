@@ -9,4 +9,8 @@
    数据源自 Make Me a Hanzi（https://github.com/skishore/makemeahanzi），
    其字形数据衍生自文鼎字体，许可：Arphic Public License。
 
-对外分发本程序前，请从上述仓库取得两份许可证全文并随程序一并附上。
+两份许可证全文随程序附在 vendor/licenses/：
+   LICENSE-hanzi-writer.txt（MIT）、ARPHICPL.TXT（Arphic Public License）。
+
+3. 朗读录音（audio/，由 tools/make-audio.py 生成）
+   用微软在线语音 zh-CN-XiaoxiaoNeural 合成（通过 edge-tts）。

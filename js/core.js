@@ -360,7 +360,11 @@
   // 家长在设置里指定了某个浏览器声音时，就不用录音
   // 只有“指定的那个浏览器声音此刻确实可用”才不用录音；它失效了（比如在线声音断网）就回到录音
   const useClips = () => hasClips && !(voicePref.name && voice && voice.name === voicePref.name);
-  let player = null;
+  // 全程只用这一个播放器。iPad / iPhone 只放行“在点击里播放过”的那个播放器；每段录音都新建一个的话，
+  // 不是由点击直接触发的朗读（切页后自动读、出题、徽章提示）会被系统拦下，变成合成音或没声音。
+  let clipEl = null;
+  const clipPlayer = () => clipEl || (clipEl = new Audio());
+  let player = null;   // 放过或正在放录音时指向 clipEl；被 halt 打断后为 null
   let seqBusy = false; // 一串朗读从开始到 onDone 之前都为 true
 
   function playClip(file, text, gen, then) {
@@ -372,11 +376,14 @@
       if (viaSynth) synthPart(text, gen, then); else then();
     };
     try {
-      const a = new Audio(`audio/${file}.mp3`);
+      const a = clipPlayer();
       player = a;
-      a.playbackRate = voicePref.rate ? voicePref.rate / 0.9 : 1; // 录音本身就是“稍慢”的语速
-      a.onended = () => go(false);
-      a.onerror = () => { console.warn('录音加载失败，改用浏览器语音：' + file); go(true); };
+      // 播放器是复用的：上一段迟到的“播完/出错”事件不能算到这一段头上，所以要看播放器此刻的真实状态
+      a.onended = () => { if (a.ended) go(false); };
+      a.onerror = () => { if (a.error) { console.warn('录音加载失败，改用浏览器语音：' + file); go(true); } };
+      a.src = `audio/${file}.mp3`;
+      // 换录音会把语速重置成默认值，所以两个都要设。录音本身就是“稍慢”的语速
+      a.defaultPlaybackRate = a.playbackRate = voicePref.rate ? voicePref.rate / 0.9 : 1;
       const p = a.play();
       // 被新的朗读打断时这里也会 reject，那种情况 gen 已变，go 里直接忽略
       if (p && typeof p.catch === 'function') p.catch(() => go(true));
@@ -429,18 +436,42 @@
     if (left > 0) setTimeout(() => speakIdle(parts, left - 1), 500);
   }
 
-  // iOS 等浏览器要求第一次朗读/发声必须发生在点击里：第一次触摸时解锁一次。
-  function unlock() {
-    document.removeEventListener('pointerdown', unlock, true);
+  // iOS 等浏览器要求第一次朗读/发声必须发生在“用户操作”里，所以头几次操作时各解锁一次。
+  // 手指按下（pointerdown）在 iOS 上还不算用户操作，抬起（touchend）和 click 才算，所以都要听；
+  // 等到一次肯定算数的操作之后才不再听。
+  const UNLOCK_EVENTS = ['pointerdown', 'touchend', 'click', 'keydown'];
+  let silence = '';
+  /** 0.05 秒的静音（WAV），用来在点击里“开一次”录音播放器。 */
+  function silentClip() {
+    if (silence) return silence;
+    const n = 400, v = new DataView(new ArrayBuffer(44 + n));
+    const str = (at, s) => { for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 0x80);
+    silence = 'data:audio/wav;base64,' + btoa(String.fromCharCode.apply(null, new Uint8Array(v.buffer)));
+    return silence;
+  }
+  function unlock(ev) {
+    if (ev.type !== 'pointerdown') UNLOCK_EVENTS.forEach(t => document.removeEventListener(t, unlock, true));
     try {
-      if (synth) synth.speak(new SpeechSynthesisUtterance(''));
+      if (synth && !synth.speaking && !synth.pending) synth.speak(new SpeechSynthesisUtterance(''));
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) { audioCtx = audioCtx || new AC(); if (audioCtx.state === 'suspended') audioCtx.resume(); }
+      // 录音播放器：正在放录音就不用管（那次播放本身就在解锁它）；否则放一小段静音。
+      // 同一次点击里接着要放录音的话，会直接换掉这段静音，不受影响。
+      const a = hasClips ? clipPlayer() : null;
+      if (a && (a.paused || a.ended)) {
+        a.src = silentClip();
+        const p = a.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {}); // 被接下来的录音换掉，或系统不放行：都不用处理
+      }
     } catch (e) {
       console.warn('解锁声音失败', e);
     }
   }
-  document.addEventListener('pointerdown', unlock, true);
+  UNLOCK_EVENTS.forEach(t => document.addEventListener(t, unlock, true));
 
   // ---------- 音效 ----------
   function tone(freqs, dur) {

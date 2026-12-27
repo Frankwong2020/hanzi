@@ -590,7 +590,7 @@
         </section>
         <section class="panel">
           <h2>进度备份</h2>
-          <p class="hint left">进度只保存在这台电脑的这个浏览器里，清除浏览器数据或换浏览器会丢失。建议定期导出。</p>
+          <p class="hint left">进度只保存在这台设备的这个浏览器里（从主屏幕图标打开的算单独一份），清除浏览器数据或换浏览器会丢失。建议定期导出；换设备时在旧设备导出、新设备导入。</p>
           <div class="row left">
             <button class="btn" id="export">⬇️ 导出进度文件</button>
             <button class="btn" id="import">⬆️ 导入进度文件</button>
@@ -598,7 +598,15 @@
             <button class="btn danger" id="reset">🗑️ 清空学习记录</button>
           </div>
         </section>
+        <section class="panel">
+          <h2>离线使用</h2>
+          <p class="hint left" id="offline-status"></p>
+          <div class="row left"><button class="btn" id="offline-sync"></button></div>
+          <p class="hint left">装到平板或手机：iPad / iPhone 用 Safari 打开本页 → 点“分享” → “添加到主屏幕”；安卓用 Chrome → 菜单 → “安装应用”或“添加到主屏幕”。之后从主屏幕图标打开，等上面显示“可以离线使用”，没有网络也能学。</p>
+        </section>
       </main>`;
+    document.getElementById('offline-sync').addEventListener('click', () => { if (window.HZO) window.HZO.retry(); });
+    offlineStatus();
 
     // ----- 账户管理 -----
     const accMsg = text => { document.getElementById('acc-msg').textContent = text; };
@@ -659,6 +667,19 @@
     });
   }
 
+  /** 家长页“离线使用”一栏的状态；js/offline.js 的进度有变化时会再调一次。 */
+  function offlineStatus() {
+    const el = document.getElementById('offline-status');
+    if (!el) return; // 不在家长页
+    const o = window.HZO;
+    el.textContent = o ? o.text() : '离线功能没有加载。';
+    // 只有“没装好要重试”或“录音还没存全”时才给按钮；连同那一行一起藏，不留空隙
+    const btn = document.getElementById('offline-sync');
+    btn.textContent = o && o.state.ready ? '🔄 下载录音' : '🔄 再试一次';
+    btn.parentElement.style.display = o && o.canRetry() ? '' : 'none';
+  }
+  document.addEventListener('hzo-change', offlineStatus);
+
   // 备份文件里用不带账户后缀的键名：导出的是当前小朋友，导入也只覆盖当前小朋友
   const BACKUP_KEYS = HZP.DATA_KEYS;
 
@@ -671,7 +692,7 @@
       a.href = url;
       a.download = `汉字乐园进度-${HZP.current().name.replace(/[\\/:*?"<>|]/g, '_')}-${HZ.today()}.json`;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 60000); // iPad / iPhone 下载前会先弹确认，留够时间
     } catch (e) {
       console.warn('导出失败', e);
       window.alert('导出失败：' + e.message);
