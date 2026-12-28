@@ -6,6 +6,8 @@
   const ALL = THEMES.flatMap(t => t.chars);
   const KEY = window.HZP.key('hanzi-meta-v1'); // 每个账户一份（js/profiles.js）
   const S = window.HANZI_SAY.fixed;
+  const SCH = window.HZSchedule;
+  const HZL = window.HZL;
 
   const WORLDS = window.HANZI_WORLDS;
   const MAX_STARS = HZ.maxStars(ALL);
@@ -62,7 +64,8 @@
       worlds: Math.max(1, num(raw.worlds)), // 已经庆祝过的解锁世界数
       unlockAll: raw.unlockAll === true,    // 家长手动全部解锁
       settings: readSettings(raw.settings),
-      day: readDay(raw.day)
+      day: readDay(raw.day),
+      reads: readReads(raw.reads)
     };
   }
   // 家长设置：tier 年龄档位（sprout 萌芽 4-5 岁 / grow 成长 6 岁以上）、rest 连续使用多少分钟提醒休息（0 关闭）
@@ -78,8 +81,21 @@
     const d = obj(v);
     return {
       date: typeof d.date === 'string' ? d.date : '',
-      review: d.review === true, fresh: num(d.fresh), game: d.game === true, done: d.done === true
+      review: d.review === true, fresh: num(d.fresh), game: d.game === true, done: d.done === true,
+      due0: Number.isFinite(d.due0) && d.due0 >= 0 ? Math.floor(d.due0) : null, // 当天开始时到期的字数
+      reviewed: num(d.reviewed), // 今天已经考过几个到期的字（复习、游戏里考到的都算）
+      ms: num(d.ms)              // 今天复习累计用时
     };
+  }
+  // “我会读了”每个词/短句的情况：n 做过几次、first 第一次就读懂、ok 最近一次读懂。只认内容表里有的文本
+  function readReads(v) {
+    const all = obj(v);
+    const out = {};
+    window.HANZI_READS.forEach(g => g.items.forEach(({ t }) => {
+      const r = obj(all[t]);
+      if (num(r.n)) out[t] = { n: num(r.n), first: r.first === true, ok: r.ok === true };
+    }));
+    return out;
   }
   let meta = load();
   const save = () => HZ.store.set(KEY, meta);
@@ -108,17 +124,39 @@
 
   // ---------- 今日任务：复习 → 学几个新字 → 玩一个游戏 ----------
   function rollDay() {
-    if (meta.day.date !== today()) meta.day = { date: today(), review: false, fresh: 0, game: false, done: false };
+    if (meta.day.date !== today()) meta.day = Object.assign(readDay(null), { date: today() });
+    if (meta.day.due0 !== null) return;
+    // 当天第一次打开（或当天刚升级到这一版）：记下现在有几个字到期，今天的复习量和新字数由它决定
+    meta.day.due0 = HZ.dueChars().length;
+    save();
+    HZL.add({ w: 'day', k: 'day', due: meta.day.due0 });
+  }
+  /** 今天的复习做到哪了。规则在 schedule.js。 */
+  function review() {
+    rollDay();
+    const d = meta.day;
+    const p = SCH.plan(d.due0, meta.settings.tier);
+    const due = HZ.dueChars().length;
+    const timeUp = d.ms >= p.minutes * 60000;
+    const left = d.review || timeUp ? 0 : Math.max(0, Math.min(p.quota - d.reviewed, due));
+    return {
+      quota: p.quota, fresh: p.fresh, due, left, timeUp, done: left === 0,
+      size: Math.min(p.batch, left),                                      // 下一批几个字
+      no: Math.min(p.batches, Math.floor(d.reviewed / p.batch) + 1), batches: p.batches // 第几批 / 共几批
+    };
   }
   function dayTasks() {
-    rollDay();
-    const target = meta.settings.tier === 'sprout' ? 2 : 3;
-    // 今天没有到期的字，复习这一步自动算完成
-    const review = meta.day.review || HZ.dueChars().length === 0;
-    return { review, fresh: meta.day.fresh, target, game: meta.day.game, done: meta.day.done,
-      all: review && meta.day.fresh >= target && meta.day.game };
+    const r = review();
+    return { review: r.done, fresh: meta.day.fresh, target: r.fresh, game: meta.day.game, done: meta.day.done,
+      all: r.done && meta.day.fresh >= r.fresh && meta.day.game };
   }
-  /** 上报完成了一步：'review' 复习完、'new' 新认识一个字、'game' 玩完一个游戏。 */
+  /** 复习用时累计（毫秒）；一题超过上限按走开了算。 */
+  function reviewTime(ms) {
+    rollDay();
+    meta.day.ms += Math.min(HZL.MAX_MS, num(ms));
+    save();
+  }
+  /** 上报完成了一步：'review' 今天的复习量做完、'new' 新认识一个字、'game' 玩完一个游戏。 */
   function task(kind) {
     rollDay();
     if (kind === 'review') meta.day.review = true;
@@ -158,6 +196,8 @@
   const worldOfChar = {};
   THEMES.forEach(t => t.chars.forEach(x => { if (!(x.c in worldOfChar)) worldOfChar[x.c] = t.world || 0; }));
   HZ.isOpen = x => worldUnlocked(worldOfChar[x.c] || 0);
+  HZ.beforeAnswer = rollDay;
+  HZ.onDueAnswered = () => { meta.day.reviewed++; save(); };
 
   // ---------- 统计、等级 ----------
   function stats() {
@@ -259,19 +299,31 @@
     return true;
   }
 
+  /** 记一次“我会读了”的结果。ok = 没听提示、第一次就选对。返回 true 表示这是第一次见到这个词/句。 */
+  function readResult(t, ok) {
+    const old = meta.reads[t];
+    meta.reads[t] = { n: (old ? old.n : 0) + 1, first: old ? old.first : !!ok, ok: !!ok };
+    save();
+    return !old;
+  }
+
   function reset() {
     // 只清学习记录，家长设置保留
     meta = { badges: {}, trophies: {}, streak: { last: '', days: 0 }, best: 0, perfect: 0, maxCombo: 0, level: 0,
-      worlds: 1, unlockAll: meta.unlockAll, settings: meta.settings, day: readDay(null) };
+      worlds: 1, unlockAll: meta.unlockAll, settings: meta.settings, day: readDay(null), reads: {} };
     save();
+    HZL.reset();
   }
 
   HZ.onChange = () => check();
   check(true); // 启动时静默补齐：已有的进度直接算数，不弹一串提示
+  rollDay();
 
   window.HZR = {
     level, streakDays, activity, combo, perfectWrite, trophy, timedScore, reset,
     worldProgress, worldUnlocked, setUnlockAll, dayTasks, task, setSetting,
+    review, reviewTime, readResult,
+    reads: () => meta.reads,
     settings: () => meta.settings,
     unlockAll: () => meta.unlockAll,
     hasTrophy: id => !!meta.trophies[id],

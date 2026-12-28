@@ -19,7 +19,17 @@ window.HANZI_SAY = {
     thisIs: '这个是',
     findAgain: '再找找看。',
     gameDone: '你完成啦，真了不起！',
+    // 今日复习
     reviewDone: '复习完成，你真棒！',
+    batchDone: '这一批做完啦！可以接着做，也可以先歇一会儿再来。',
+    reviewEnough: '今天复习得够久啦，剩下的明天再来。',
+    readAloud: '大声读一读这个字，读完再点喇叭，听听对不对。',
+    readGood: '读得真好！等会儿再考考你。',
+    readMiss: '没关系，再看一看它的样子，等会儿再来。',
+    // 我会读了
+    readRule: '自己读一读，再找出是哪幅图。不认识的字，可以点一点它。',
+    readAgain: '再读一读，看看是哪幅图。',
+    readsDone: '这些你都会自己读啦，真了不起！',
     matchRule: '翻开两张牌，把汉字和图画配成一对。',
     matchDone: '全部配对成功，真了不起！',
     // 守关
@@ -38,7 +48,8 @@ window.HANZI_SAY = {
     findIt: '找一找：',
     known: '答对了，你认识它了！',
     justPicked: '刚才选的是',
-    lookAgain: '再看一看它的样子，等会儿再考。',
+    lookAgain: '再看一看它的样子，再来考。',
+    freshEnough: '今天的新字学够啦，明天再来认识新的字吧。',
     watch: '仔细看，每一笔从哪里开始。',
     trace: '照着浅色的字，一笔一笔描。',
     recallStart: '不看提示自己写：',
@@ -61,8 +72,8 @@ window.HANZI_SAY = {
     who: '谁来学汉字呀？点一点自己的头像。'
   },
 
-  /** 列出全部要录音的文本（去重）。themes = HANZI_THEMES，tips = HANZI_TIPS。 */
-  all(themes, tips) {
+  /** 列出全部要录音的文本（去重）。themes = HANZI_THEMES，tips = HANZI_TIPS，reads = HANZI_READS。 */
+  all(themes, tips, reads) {
     const out = new Set();
     const add = t => { if (typeof t === 'string' && t.trim()) out.add(t); };
     Object.values(this.fixed).forEach(v => (Array.isArray(v) ? v.forEach(add) : add(v)));
@@ -74,6 +85,7 @@ window.HANZI_SAY = {
       add(tip.tip);
       add(tip.sent);
     }));
+    reads.forEach(g => g.items.forEach(it => add(it.t)));
     return [...out];
   }
 };

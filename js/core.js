@@ -93,46 +93,46 @@
 
   // ---------- 掌握度记录与间隔复习 ----------
   // 每个字：box 掌握等级(0 未测, 1-6)、due 下次复习日、seen/wrong 作答次数、confused 常错选成的字
-  const GAPS = [0, 1, 2, 4, 7, 15, 30]; // box → 隔几天再考
-  // 存档可能被导入的文件改过：只接受非负整数，其它一律当 0
-  const num = v => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  // lapse 连续几次到期答错、missDay 最近一次答错的日期。升降级的规则都在 schedule.js
+  const SCH = window.HZSchedule;
+  const num = SCH.num;
   function dayStr(d) {
     const p = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
   const today = () => dayStr(new Date());
-  function dayAfter(n) {
-    const d = new Date();
-    d.setDate(d.getDate() + n);
-    return dayStr(d);
-  }
   function rec(c) {
     if (!progress[c] || typeof progress[c] !== 'object') progress[c] = {};
     return progress[c];
   }
 
   /**
-   * 记录一次作答。correct 指“第一次就选对”；picked 是答错时选的字。
-   * 答对：到期的字升一级、间隔拉长（同一天重复答对不重复升级）；答错：回到 1 级，明天再考。
+   * 记录一次作答，并按 schedule.js 的规则安排下次复习。correct 指“第一次就选对”；picked 是答错时选的字。
+   * spoken=true 表示这是开口读的结果（家长判定，或孩子自己说没读对）：只影响下次什么时候考，
+   * 不混进选择题的作答/答错次数。
+   * 还没在字卡上学过的字（没有“认”星、也没排过复习）在游戏里考到，只记作答次数，不排复习：
+   * 否则玩一局游戏，第二天就多出一批没学过的字要复习，还会把新字数压下去。
+   * 返回这次复习隔了几天（没到期返回 undefined），给作答记录用。
    */
-  function answer(c, correct, picked) {
+  function answer(c, correct, picked, spoken) {
+    if (typeof window.HZ.beforeAnswer === 'function') window.HZ.beforeAnswer(); // 先记下今天开始时有几个字到期
     const p = rec(c);
-    p.seen = num(p.seen) + 1;
-    if (correct) {
-      if (typeof p.due !== 'string' || p.due <= today()) {
-        p.box = Math.min(GAPS.length - 1, num(p.box) + 1);
-        p.due = dayAfter(GAPS[p.box]);
+    const day = today();
+    const gap = SCH.isDue(p, day) ? SCH.gapOf(p) : undefined;
+    if (!spoken) {
+      p.seen = num(p.seen) + 1;
+      if (!correct) {
+        p.wrong = num(p.wrong) + 1;
+        if (picked && picked !== c) {
+          if (!p.confused || typeof p.confused !== 'object') p.confused = {};
+          p.confused[picked] = num(p.confused[picked]) + 1;
+        }
       }
-    } else {
-      p.wrong = num(p.wrong) + 1;
-      if (picked && picked !== c) {
-        if (!p.confused || typeof p.confused !== 'object') p.confused = {};
-        p.confused[picked] = num(p.confused[picked]) + 1;
-      }
-      p.box = 1;
-      p.due = dayAfter(1);
     }
+    if (p.read || SCH.isDay(p.due)) SCH.grade(p, correct, day);
     save();
+    if (gap !== undefined && typeof window.HZ.onDueAnswered === 'function') window.HZ.onDueAnswered();
+    return gap;
   }
 
   /** 只读的掌握度信息（字段都做了兜底）。 */
@@ -140,7 +140,7 @@
     const p = progress[c] && typeof progress[c] === 'object' ? progress[c] : {};
     const confused = p.confused && typeof p.confused === 'object' ? p.confused : {};
     return {
-      box: num(p.box), seen: num(p.seen), wrong: num(p.wrong),
+      box: num(p.box), seen: num(p.seen), wrong: num(p.wrong), lapse: num(p.lapse),
       due: typeof p.due === 'string' ? p.due : '',
       // 只保留字库里真实存在的字：这些键会显示到页面上，不能信任存档里的任意字符串
       confused: Object.keys(confused).filter(k => ALL.some(x => x.c === k))
@@ -148,12 +148,13 @@
     };
   }
 
-  /** 今天该复习的字（最早到期的排前面）。 */
+  /** 今天该复习的字（逾期比例高、反复出错的排前面）。 */
   function dueChars() {
     const t = today();
     const open = window.HZ.isOpen || (() => true); // 没解锁的世界里的字不拿来复习
-    return ALL.filter(x => { const d = info(x.c).due; return d && d <= t && open(x); })
-      .sort((a, b) => (info(a.c).due < info(b.c).due ? -1 : 1));
+    return ALL.filter(x => { const p = progress[x.c]; return p && typeof p === 'object' && SCH.isDue(p, t) && open(x); })
+      .map(x => ({ x, score: SCH.priority(progress[x.c], t) }))
+      .sort((a, b) => b.score - a.score).map(r => r.x);
   }
 
   /** 找到一个字所在的主题和序号（做“去字卡再看看”的链接用）。 */

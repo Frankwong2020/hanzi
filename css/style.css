@@ -330,6 +330,60 @@ a.link { display: inline-block; }
 .sentence button.target { background: #fff3c4; border-radius: 12px; }
 .sentence button:active { transform: translateY(2px); }
 
+/* 我会读了：四幅小画面，读对后放大并动起来。画面里的大小都以 em 计，1em = 画面宽度的十分之一 */
+.quick { grid-template-columns: repeat(3, 1fr); }
+.quick-card.reads { background: #2e7d6b; border-color: #2e7d6b; color: #fff; box-shadow: 0 4px 0 #1f5a4d; }
+.quick-card.reads small { color: #d5f0e7; }
+.quick-card.reads.off { background: var(--card); border-color: var(--line); color: var(--soft); box-shadow: none; }
+.quick-card.reads.off span { filter: grayscale(1); opacity: .5; }
+.quick-card.reads.off small { color: var(--soft); }
+.reads-text { margin: 4px 0 6px; font-size: clamp(48px, 9vw, 84px); line-height: 1.3; }
+.reads-text button { color: var(--ink); min-width: 1.1em; }
+.scenes { --w: min(44vw, 300px); display: grid; grid-template-columns: repeat(2, var(--w)); gap: 14px; justify-content: center; }
+.scene {
+  position: relative; width: var(--w); height: calc(var(--w) * .72); font-size: calc(var(--w) / 10); line-height: 1; padding: 0;
+  border: 4px solid var(--line); border-radius: 20px; overflow: hidden; background: #fffdf8; box-shadow: 0 5px 0 var(--line);
+  touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.scene:active { transform: translateY(3px); }
+.scene .thing { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+.scene .thing i { display: inline-block; font-style: normal; }
+.bg-sky { background: linear-gradient(#cfeaff 70%, #cdeab8 70%); }
+.bg-grass { background: linear-gradient(#e3f4ff 55%, #cdeab8 55%); }
+.bg-field { background: #d8edbf; }
+.bg-water { background: linear-gradient(#d4f0ff, #9fd6f5); }
+.bg-road { background: linear-gradient(#e3f4ff 72%, #d5d0c8 72%); }
+.bg-grey { background: #dfe6ec; }
+.bg-night { background: linear-gradient(#2b3566 72%, #40507f 72%); }
+.scene.wrong { opacity: .4; border-color: #ef9a9a; animation: shake .35s; }
+.scenes.solved { --w: min(88vw, 480px); grid-template-columns: var(--w); }
+.scenes.solved .scene:not(.right) { display: none; }
+.scene.right { border-color: #5cb85c; box-shadow: 0 5px 0 #5cb85c; }
+.reads-next { min-height: 56px; }
+.scene.play .a-hop { animation: a-hop .6s ease-in-out 4; }
+.scene.play .a-fly { animation: a-fly 2.4s ease-in-out 1; }
+.scene.play .a-go { animation: a-go 2.4s ease-out 1; }
+.scene.play .a-drive { animation: a-drive 2.4s ease-in-out 1; }
+.scene.play .a-shake { animation: a-shake .5s ease-in-out 5; }
+.scene.play .a-grow { animation: a-grow 1.2s ease-in-out 2; }
+.scene.play .a-fall { animation: a-fall .8s linear 3; }
+.scene.play .a-swim { animation: a-swim 1.2s ease-in-out 2; }
+@keyframes a-hop { 50% { transform: translateY(-.45em); } }
+@keyframes a-fly { 35% { transform: translate(-.5em, -.35em) rotate(-8deg); } 70% { transform: translate(.5em, -.2em) rotate(8deg); } }
+@keyframes a-go { from { transform: translateX(1.5em); } to { transform: translateX(0); } }
+@keyframes a-drive { 50% { transform: translateX(-.5em); } }
+@keyframes a-shake { 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+@keyframes a-grow { 50% { transform: scale(1.25); } }
+@keyframes a-fall { from { transform: translateY(-1em); opacity: 0; } to { transform: translateY(.6em); } }
+@keyframes a-swim { 25% { transform: translateX(-.4em); } 75% { transform: translateX(.4em); } }
+
+/* 今日复习里的“自己先读”；家长页的学习效果 */
+.self-who { align-self: center; }
+.effect { width: 100%; border-collapse: collapse; }
+.effect th, .effect td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-weight: 400; }
+.effect th { color: var(--soft); width: 46%; }
+.effect b { color: #ff8a5c; font-size: 1.15em; }
+
 /* 世界（难度阶梯） */
 .world { margin-top: 26px; }
 .world-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -396,6 +450,8 @@ a.link { display: inline-block; }
 @keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 
 @media (max-width: 720px) {
+  .quick { grid-template-columns: 1fr 1fr; }
+  .quick-card.reads { grid-column: 1 / -1; }
   .learn { grid-template-columns: 1fr; }
   .learn-info { flex-direction: row; flex-wrap: wrap; justify-content: center; }
   .pic { font-size: 64px; }

@@ -12,7 +12,6 @@
   const TIPS = window.HANZI_TIPS || {}; // 字理小秘密和例句（js/tips.js）
   const SAY = window.HANZI_SAY;         // 所有朗读用语（js/say.js），和录音一一对应
   const S = SAY.fixed;
-  const REVIEW_MAX = 10;                // 一次最多复习几个字，多的顺延
   const findTheme = id => THEMES.find(t => t.id === id);
   const MIN_PICS = 4; // 一个主题至少有这么多个带配图的字，才提供看图找字/看字找图/翻牌配对
   const picCount = theme => theme.chars.filter(x => x.pic).length;
@@ -87,8 +86,9 @@
     const lv = HZR.level();
     const streak = HZR.streakDays();
     const badges = HZR.badges();
-    const due = HZ.dueChars();
+    const rv = HZR.review();
     const tasks = HZR.dayTasks();
+    const rd = window.HZReading.status();
     const sprout = HZR.settings().tier === 'sprout';
     const me = HZP.current();
     const step = (ok, text) => `<span class="step${ok ? ' ok' : ''}">${ok ? '✅' : '⬜'} ${text}</span>`;
@@ -107,17 +107,20 @@
         </section>
         <section class="task-card${tasks.all ? ' done' : ''}">
           <b>${tasks.all ? '🎉 今日任务完成' : '📋 今日任务'}</b>
-          ${step(tasks.review, '复习老朋友')}
+          ${step(tasks.review, `复习老朋友${rv.quota && !tasks.review ? ` ${rv.quota - rv.left}/${rv.quota}` : ''}`)}
           ${step(tasks.fresh >= tasks.target, `认识新字 ${Math.min(tasks.fresh, tasks.target)}/${tasks.target}`)}
           ${step(tasks.game, '玩一个游戏')}
         </section>
-        ${due.length ? `
+        ${rv.left ? `
           <a class="review-btn" href="#/review">
             <span>📚</span>
-            <b>今日复习：${Math.min(due.length, REVIEW_MAX)} 个字</b>
-            <small>先看看这些老朋友还记不记得</small>
+            <b>今日复习：${rv.size} 个字${rv.batches > 1 ? `（第 ${rv.no} 批，共 ${rv.batches} 批）` : ''}</b>
+            <small>${rv.no > 1 ? '接着做下一批，做完可以再歇一会儿' : rv.batches > 1 ? '做完一批就可以歇一会儿' : '先看看这些老朋友还记不记得'}</small>
           </a>` : ''}
         <div class="quick">
+          ${rd.open
+            ? `<a class="quick-card reads" href="#/reads"><span>📖</span><b>我会读了</b><small>${rd.fresh ? `有 ${rd.fresh} 条还没读过` : '自己读，读懂了画面会动'}</small></a>`
+            : `<div class="quick-card reads off"><span>📖</span><b>我会读了</b><small>${rd.need ? `再认识 ${rd.need} 个字就能开始` : '再多认识几个字就能开始'}</small></div>`}
           ${sprout ? '' : `<a class="quick-card timed" href="#/timed"><span>⏱️</span><b>限时挑战</b><small>最高纪录 ${HZR.best()} 题</small></a>`}
           <a class="quick-card" href="#/badges"><span>🏅</span><b>我的徽章</b><small>${badges.filter(b => b.got).length} / ${badges.length}</small></a>
         </div>
@@ -305,30 +308,34 @@
         </div>`;
       app.appendChild(modal);
       HZ.speak(ask);
+      const since = Date.now();
+      const record = (ok, picked) => {
+        const g = HZ.answer(x.c, ok, picked);
+        window.HZL.add({ w: 'learn', k: 'check', c: x.c, ok, p: picked, ms: Date.now() - since, g });
+      };
       modal.querySelector('[data-ask]').addEventListener('click', () => HZ.speak(ask));
       modal.querySelector('[data-close]').addEventListener('click', () => { modal.remove(); HZ.stopSpeak(); });
       modal.querySelectorAll('.option').forEach(btn => btn.addEventListener('click', () => {
         modal.remove();
         if (btn.dataset.c === x.c) {
           const fresh = HZ.earn(x.c, 'read');
-          HZ.answer(x.c, true);
+          record(true);
           if (fresh) HZR.task('new');
           refreshStars();
           HZ.sfx.win();
           HZ.celebrate(24);
-          tip.textContent = S.known;
-          HZ.speak(S.known);
+          // 新字学够了提醒一声，但不拦着：学得越多，明天要复习的越多
+          const day = HZR.dayTasks();
+          const say = fresh && day.fresh >= day.target ? [S.known, S.freshEnough] : [S.known];
+          tip.textContent = say.join('');
+          HZ.speak(say);
         } else {
           const picked = opts.find(o => o.c === btn.dataset.c);
-          HZ.answer(x.c, false, picked.c);
+          record(false, picked.c);
           HZ.sfx.wrong();
           const say = [S.justPicked, SAY.phrase(picked), S.lookAgain];
           tip.textContent = say.join('');
           HZ.speak(say);
-          // 答错后先看一会儿再考，不能马上连点着试出来
-          know.disabled = true;
-          know.textContent = '👀 先再看一看…';
-          HZ.later(refreshStars, 15000);
         }
       }));
     }
@@ -367,14 +374,23 @@
     });
   }
 
-  /** 今日复习：到期的字混合三种题型再考一遍。 */
+  /** 今日复习：做当前这一批（今天的量做完了就回首页）。 */
   function reviewPage() {
-    const rounds = HZ.shuffle(HZ.dueChars().slice(0, REVIEW_MAX));
-    if (!rounds.length) return home();
+    const chars = HZ.dueChars().slice(0, HZR.review().size);
+    if (!chars.length) return home();
     app.innerHTML = `${topbar('📚 今日复习', '#/')}<main id="stage"></main>`;
-    window.HZGames.choiceGame(document.getElementById('stage'), {
-      rounds, pool: ALL.filter(x => HZ.isOpen(x) && (HZ.getStars(x.c)[0] || HZ.info(x.c).seen > 0)), mode: 'mix', review: true,
-      backHash: '#/', backLabel: '回首页', rerender: () => {}
+    window.HZReview.reviewGame(document.getElementById('stage'), {
+      chars, pool: ALL.filter(x => HZ.isOpen(x) && (HZ.getStars(x.c)[0] || HZ.info(x.c).seen > 0)),
+      askParent, rerender: () => { HZ.clearTimers(); HZ.stopSpeak(); window.scrollTo(0, 0); reviewPage(); }
+    });
+  }
+
+  /** 我会读了：自己读词和短句，选对画面。 */
+  function readsPage() {
+    if (!window.HZReading.status().open) return home();
+    app.innerHTML = `${topbar('📖 我会读了', '#/')}<main id="stage"></main>`;
+    window.HZReading.readingGame(document.getElementById('stage'), {
+      rerender: () => { HZ.clearTimers(); HZ.stopSpeak(); window.scrollTo(0, 0); readsPage(); }
     });
   }
 
@@ -489,6 +505,28 @@
     return typed !== '' && Number(typed) === a * b;
   }
 
+  /** 家长页“学习效果”：用来判断这套复习安排管不管用，数字都来自本机的作答记录。 */
+  function effectHtml() {
+    const s = window.HZL.summary(30);
+    const rv = HZR.review();
+    const first = window.HZReading.firstTime();
+    const rate = (r, none) => (r.all ? `<b>${Math.round(r.ok / r.all * 100)}%</b>（${r.ok} / ${r.all}）` : none);
+    const places = { review: '今日复习', game: '小游戏', boss: '守关挑战', timed: '限时挑战', read: '我会读了' };
+    const exits = Object.keys(places).filter(w => s.exits[w]).sort((a, b) => s.exits[b] - s.exits[a])
+      .map(w => `${places[w]} ${s.exits[w]} 次`).join('，');
+    const rows = [
+      ['还没复习的到期字', `<b>${rv.due}</b> 个${s.dueWeekAgo === null ? '' : `（一周前那天开始时 ${s.dueWeekAgo} 个）`}`],
+      ['隔一周以上再考，第一次就答对', rate(s.weekLater, '还没有记录')],
+      ['没见过的短句，第一次就读懂', rate(first, '还没有记录')],
+      ['“我会读了”主动再玩', `<b>${s.again}</b> 次`],
+      ['自己先读：孩子说读对', rate(s.self, '还没有记录')],
+      ['自己先读：家长判读对', rate(s.parent, '还没有记录')],
+      ['复习一题平均用时', s.perReviewSec === null ? '还没有记录' : `<b>${s.perReviewSec}</b> 秒`],
+      ['中途退出', exits || '没有']
+    ];
+    return `<table class="effect">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`;
+  }
+
   function parentPage() {
     const read = ALL.filter(x => HZ.getStars(x.c)[0]).length;
     const solid = ALL.filter(x => HZ.info(x.c).box >= 3).length;
@@ -547,6 +585,10 @@
           </div>
         </section>
         <section class="panel">
+          <h2>学习效果（最近 30 天）</h2>
+          ${effectHtml()}
+        </section>
+        <section class="panel">
           <h2>最容易错的字</h2>
           ${hard.length ? `<table class="hard">
             <tr><th>字</th><th>答错次数</th><th>常错选成</th></tr>
@@ -562,6 +604,7 @@
               ${opt('grow', s.tier, '成长（6 岁以上）：守关 6 选 1、3 颗心，有限时挑战和默写')}
             </select>
           </label>
+          <p class="hint left">每天的复习分批做，每批 8 个字：萌芽最多 16 个字、8 分钟，成长最多 24 个字、10 分钟，没做完的第二天接着来。到期的字多的那天，建议的新字数会自动减少。</p>
           <label class="field">休息提醒
             <select id="set-rest">
               ${[10, 15, 20, 30].map(m => opt(String(m), String(s.rest), `连续使用 ${m} 分钟提醒休息`)).join('')}
@@ -682,6 +725,7 @@
 
   // 备份文件里用不带账户后缀的键名：导出的是当前小朋友，导入也只覆盖当前小朋友
   const BACKUP_KEYS = HZP.DATA_KEYS;
+  const LOG_KEY = 'hanzi-log-v1';
 
   function exportProgress() {
     try {
@@ -706,11 +750,20 @@
       try {
         const data = JSON.parse(reader.result);
         const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+        if (isObj(data) && data[LOG_KEY] === undefined) data[LOG_KEY] = {}; // 旧版本导出的文件没有作答记录
         if (!isObj(data) || data.app !== 'hanzi-leyuan' || !BACKUP_KEYS.every(k => isObj(data[k]))) {
           throw new Error('这不是汉字乐园导出的进度文件');
         }
         if (!window.confirm(`导入会覆盖「${HZP.current().name}」现在的学习记录，确定吗？`)) return;
-        BACKUP_KEYS.forEach(k => localStorage.setItem(HZP.key(k), JSON.stringify(data[k])));
+        // 写到一半存不下时要全部退回，不能留下一半新、一半旧的存档
+        const old = BACKUP_KEYS.map(k => localStorage.getItem(HZP.key(k)));
+        try {
+          BACKUP_KEYS.forEach(k => localStorage.setItem(HZP.key(k), JSON.stringify(data[k])));
+        } catch (e) {
+          BACKUP_KEYS.forEach(k => localStorage.removeItem(HZP.key(k))); // 先腾出地方，再写回原来的
+          BACKUP_KEYS.forEach((k, i) => { if (old[i] !== null) localStorage.setItem(HZP.key(k), old[i]); });
+          throw e;
+        }
         location.reload(); // 各模块启动时会重新读取并逐字段校验
       } catch (e) {
         console.warn('导入失败', e);
@@ -754,6 +807,7 @@
 
   // ---------- 路由 ----------
   function route() {
+    window.HZL.leave(); // 一局没做完就切走：记下在哪里退出的
     HZ.clearTimers();
     HZ.stopSpeak();
     if (writer) { try { writer.cancelQuiz(); } catch (e) { console.warn(e); } writer = null; }
@@ -788,6 +842,7 @@
     if (page === 'read' && theme) return readPage(theme);
     if (page === 'boss' && theme) return gamePage(theme, 'boss');
     if (page === 'review') return reviewPage();
+    if (page === 'reads') return readsPage();
     if (page === 'timed' && HZR.settings().tier !== 'sprout') return timedPage();
     if (page === 'badges') return badgesPage();
     if (page === 'parent') {

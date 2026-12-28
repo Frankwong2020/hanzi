@@ -5,7 +5,7 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const win = {};
-for (const f of ['js/data.js', 'js/tips.js', 'js/say.js']) {
+for (const f of ['js/data.js', 'js/tips.js', 'js/reads.js', 'js/say.js']) {
   new Function('window', await readFile(path.join(root, f), 'utf8'))(win);
 }
-process.stdout.write(JSON.stringify(win.HANZI_SAY.all(win.HANZI_THEMES, win.HANZI_TIPS)));
+process.stdout.write(JSON.stringify(win.HANZI_SAY.all(win.HANZI_THEMES, win.HANZI_TIPS, win.HANZI_READS)));

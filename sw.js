@@ -5,21 +5,26 @@
 //   否则已经装到平板/手机上的旧版本不会更新。
 
 /* @@SHELL-BEGIN 由 tools/make-sw.mjs 生成，勿手改 */
-const VERSION = '3117559d6670';
+const VERSION = '217a0eaa6406';
 const SHELL = {
-  "index.html": "sha256-77bRMcuziLju95E+cPN2pddg7ofk3Fq6bFkftSP+gNg=",
+  "index.html": "sha256-2mvQ0CgOvA1m+tmtuQbCqqykpbNqTPdDQYv7R0E6mz8=",
   "manifest.webmanifest": "sha256-rC67kbKkTOx5bI4hx9uK58hlbIb7u2738W6hpyWGfsQ=",
-  "css/style.css": "sha256-iIGfprruKFV5Gf3r8bZ58e9fXhgtI9lvTqo6DMtIajM=",
-  "js/app.js": "sha256-72R5cZNAOcj+GvXu34tl/3bf69D+u0yHEEAXcSdaahs=",
-  "js/audio-manifest.js": "sha256-C6dM2cdJAVKPwJSw5j0QD3WYSipXaD8ZacGV9DoSdko=",
-  "js/challenge.js": "sha256-9cUKePeKJWcgaNvGEO1HsBQIk4BPEr/NTW27yCsqzS0=",
-  "js/core.js": "sha256-5HfpdK5V4Ov0GuwHZVVzijKvULUpqX/zEuT6D0YQ4oY=",
+  "css/style.css": "sha256-NfBfrQBVYqTwJJsTP+WX4EqYrsIZT9tUNAaXPZuffag=",
+  "js/app.js": "sha256-eaC+oJiGAlT7dN5Qlyo+AmjrmXaRL5jVks6lSVdwJnk=",
+  "js/audio-manifest.js": "sha256-VsIdJbABdxLobpxjM+Wk33uRAt4Ou6XVwkGFda2ZPPw=",
+  "js/challenge.js": "sha256-TCfvzfRUGFiVwHFDCm5psMG8n/y4Yo1MUZQ4+EiYvjU=",
+  "js/core.js": "sha256-Kx9l8N87XXd3A6KAyjuUqqwWiRXKiZVM47Zy8Aqw6R0=",
   "js/data.js": "sha256-6s+EIDiBWyhY3ZBxlNvNGW4ZHGQObjtzr25DoW/sFIw=",
-  "js/games.js": "sha256-Ym0ipK/R65PDSkhTTFFv8A3zrc54ohkYzSaILSUgWns=",
+  "js/games.js": "sha256-1yq2DqgbvzzaLAXtBIystYU5WqmmZcKkecELgV/m4fE=",
+  "js/log.js": "sha256-cVPjSYt0YYKfbhAvZwGYmW382M3jOL+HTisXuLyfdnE=",
   "js/offline.js": "sha256-jHGix7br3dPKmQgkGkJeOWpvir3gTBi/KNUZSvlXZzY=",
-  "js/profiles.js": "sha256-SoeeIAoMYvK+FhSo9GWr+IcxMG7y2pyDBGMiN8u52Kg=",
-  "js/rewards.js": "sha256-H3DCJP6lkx+vXCXJphBUN+b7lqE1ZsZ8H7Ns1ii3hBQ=",
-  "js/say.js": "sha256-v9PpRYLOi/QQzk35TQGJNBFb8VSxvnPcAeYCy8JLPmw=",
+  "js/profiles.js": "sha256-BSPjUopIJywsV2J0iSJofMsnan5WHrO+L8UTpbrW0Lo=",
+  "js/reading.js": "sha256-tVLAFusfJKJ41x2wys0slPGZXNHfPmKUM7N6Jj5Sloo=",
+  "js/reads.js": "sha256-olMr7GOpZwExfE/R/4ksSsOYGsFtrCGl15PpcniXf2U=",
+  "js/review.js": "sha256-ljpjcu3P+whFrzRAeEM5e5muCBZHMVMhT4AgXjTiJUU=",
+  "js/rewards.js": "sha256-X5CODOGV+9K+DkPcHuC+dLSR/fDm0W7Gq1H/C1OeE1o=",
+  "js/say.js": "sha256-1QGXwlkva2buC6EsxFEqTs9Dp8gc1QIWnj1aQOkrEHo=",
+  "js/schedule.js": "sha256-Drng9ZhSAF1mW+QqBit8Uj48FwZ6SYrOMM0dIiMjhcg=",
   "js/stroke-data.js": "sha256-BN0ehWxS7vakKJLqBwqLfkeswOKNCyIypG6KiG3xUm4=",
   "js/tips.js": "sha256-1mOtcoYHKgNDxd9IwLmLX2AXMnKI7ePHoN4oWNteXRo=",
   "vendor/hanzi-writer.min.js": "sha256-F7EaHgJbeAy1GNSbMPqsx3Dfp/vDh6o4duPlwb0x5kI=",

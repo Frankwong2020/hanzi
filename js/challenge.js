@@ -7,6 +7,7 @@
   const ALL = window.HANZI_THEMES.flatMap(t => t.chars);
   const SAY = window.HANZI_SAY;
   const S = SAY.fixed;
+  const HZL = window.HZL;
 
   const optionsHtml = opts => opts.map(o => `<button class="option kai" data-c="${o.c}">${o.c}</button>`).join('');
 
@@ -41,9 +42,10 @@
       </div>`;
     speak(rule);
     root.querySelector('[data-rule]').addEventListener('click', () => speak(rule));
-    root.querySelector('[data-go]').addEventListener('click', () => { HZ.stopSpeak(); ask(); }); // 规则没读完也别盖住第一题
+    root.querySelector('[data-go]').addEventListener('click', () => { HZ.stopSpeak(); HZL.begin('boss', total); ask(); }); // 规则没读完也别盖住第一题
 
     function end(win) {
+      HZL.end();
       const fresh = win && HZR.trophy(theme.id);
       if (win) { sfx.win(); HZ.celebrate(fresh ? 50 : 24); speak(S.bossWin); }
       else speak(S.bossLose);
@@ -69,7 +71,13 @@
       const word = HZ.clueWord(a);
       const sayIt = () => (kind === 'word' ? speak(word) : speakChar(a));
       const opts = shuffle([a, ...HZ.distractors(a, theme.chars, N_OPT - 1, sprout)]);
+      const since = Date.now();
       let locked = false;
+      const record = (ok, picked) => {
+        const g = HZ.answer(a.c, ok, picked);
+        HZL.add({ w: 'boss', k: kind, c: a.c, ok, p: picked, ms: Date.now() - since, g });
+      };
+      HZL.at(Math.min(asked, total) - 1, total);
 
       root.innerHTML = `
         <div class="game">
@@ -98,7 +106,7 @@
         if (btn.dataset.c === a.c) {
           btn.classList.add('right');
           sfx.right();
-          if (!retry) { right++; combo++; HZ.earn(a.c, 'play'); HZ.answer(a.c, true); HZR.combo(combo); }
+          if (!retry) { right++; combo++; HZ.earn(a.c, 'play'); record(true); HZR.combo(combo); }
           HZR.activity();
           speak([S.right, SAY.phrase(a)], ask);
         } else {
@@ -106,7 +114,7 @@
           combo = 0;
           if (!retry) {
             hearts--;
-            HZ.answer(a.c, false, picked.c);
+            record(false, picked.c);
             missed.push(a.c);
             queue.push({ x: a, retry: true }); // 放到队尾再考一次
             // 马上让孩子看到少了一颗心，不等下一题
@@ -157,6 +165,7 @@
 
     function start() {
       HZ.stopSpeak();
+      HZL.begin('timed', 0);
       root.innerHTML = `
         <div class="game">
           <div class="boss-bar"><span id="t-left">60 秒</span><span id="t-score">答对 0 题</span><span class="combo off" id="t-combo"></span></div>
@@ -195,6 +204,11 @@
       const q = document.getElementById('t-q');
       let locked = false;
       let missed = false;
+      const since = Date.now();
+      const record = (ok, picked) => {
+        const g = HZ.answer(a.c, ok, picked);
+        HZL.add({ w: 'timed', k: 'picture', c: a.c, ok, p: picked, ms: Date.now() - since, g });
+      };
       q.innerHTML = `
         <div class="prompt"><div class="big-pic">${a.pic}</div><p class="hint">${blankWord(a)}</p></div>
         <div class="options">${optionsHtml(opts)}</div>`;
@@ -209,14 +223,14 @@
           if (!missed) { // 只有第一次就选对才算真会
             combo++;
             HZ.earn(a.c, 'play');
-            HZ.answer(a.c, true);
+            record(true);
             HZR.combo(combo);
           }
           HZR.activity();
           hud();
           later(question, 250);
         } else {
-          if (!missed) HZ.answer(a.c, false, btn.dataset.c);
+          if (!missed) record(false, btn.dataset.c);
           missed = true;
           btn.classList.add('wrong');
           btn.disabled = true;
@@ -232,6 +246,7 @@
     function finish() {
       if (over) return;
       over = true;
+      HZL.end();
       const record = HZR.timedScore(score);
       sfx.win();
       if (record) HZ.celebrate(50);
