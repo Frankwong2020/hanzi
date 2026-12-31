@@ -61,11 +61,20 @@
 .options.c2 { grid-template-columns: repeat(2, 1fr); max-width: 400px; }
 .options.c3 { grid-template-columns: repeat(3, 1fr); max-width: 540px; }
 .options.c4 { grid-template-columns: repeat(4, 1fr); }
-.options .option { min-width: 0; } /* 内容再宽也不把格子撑出屏幕 */
+/* wide：格子里放的东西多（一堆图、一个长单词），格子要宽一些 */
+.options.c2.wide { max-width: 520px; }
+.options.c3.wide { max-width: 780px; }
+/* min-width：内容再宽也不把格子撑出屏幕。padding：按钮默认的内边距各家浏览器不一样（旧一些的 iPad 是左右各一个字宽，会把图挤偏、挤出格子），这里清掉 */
+.options .option { min-width: 0; padding: 0; }
 .option.num { aspect-ratio: 4 / 3; font-size: clamp(36px, 9vw, 64px); font-weight: 800; }
 .option.txt { aspect-ratio: auto; min-height: 84px; padding: 14px 8px; font-size: clamp(22px, 5vw, 32px); font-weight: 700; line-height: 1.3; }
 .option.group { aspect-ratio: auto; min-height: 130px; padding: 10px 6px; }
-.option.group .things { font-size: clamp(17px, 3.8vw, 30px); }
+/* 选项里的一堆东西：一行 5 个，每个占格子宽度的五分之一（--n5 是这一堆的列数，math-gen.js 给）。
+   按格子的比例排，图再宽也只是和旁边的挨近一点，不会排到格子外面去。字号也按格子宽度算，不能只看屏幕宽度。 */
+.option.group .things {
+  display: grid; width: calc(var(--n5) * 20%); margin: 0 auto; gap: 4px 0; justify-items: center;
+  grid-template-columns: repeat(var(--n5), minmax(0, 1fr)); font-size: clamp(17px, calc(100vw / 21 - 6px), 30px);
+}
 .options.rows .option { display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 18px; font-size: clamp(19px, 4.4vw, 24px); line-height: 1.3; font-weight: 400; }
 .option.reading { border-color: var(--c); outline: 4px solid var(--c); outline-offset: 2px; }
 .o-pic { font-size: 40px; flex: none; }
@@ -191,8 +200,13 @@ svg.clock .pin { fill: var(--ink); stroke: none; }
   .options.c3 { max-width: 100%; gap: 8px; }
   .options.c4 { grid-template-columns: repeat(2, 1fr); max-width: 360px; }
   .option.txt { min-height: 70px; }
-  .option.pic-option { font-size: 72px; } /* 手机上一行两个，格子大，图也跟着大一点 */
-  .option.group .things { grid-template-columns: repeat(3, auto); font-size: clamp(17px, 5.4vw, 22px); } /* 三堆并排放不下一行五个 */
+  .option.pic-option { font-size: min(72px, 20vw); } /* 手机上一行两个，格子大，图也跟着大一点 */
+  .options.c3 .option.pic-option { font-size: min(64px, 17vw); } /* 三个并排（找规律）时格子窄 */
+  /* 三堆并排放不下一行五个：改成一行三个 */
+  .option.group .things {
+    width: calc(var(--n3) * 33.33%); grid-template-columns: repeat(var(--n3), minmax(0, 1fr));
+    font-size: clamp(17px, calc(100vw / 12.6 - 8.5px), 30px);
+  }
   .skill-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   .en-letter { font-size: 100px; }
   .park-table { font-size: 14px; }

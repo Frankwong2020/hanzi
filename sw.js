@@ -5,11 +5,11 @@
 //   否则已经装到平板/手机上的旧版本不会更新。
 
 /* @@SHELL-BEGIN 由 tools/make-sw.mjs 生成，勿手改 */
-const VERSION = '39979d8b6ef9';
+const VERSION = '435c04a04111';
 const SHELL = {
   "index.html": "sha256-KqBJnWpJ4A12Ms+15hDscsNrq8jYabNHefccvElBjv4=",
   "manifest.webmanifest": "sha256-10K2gaM2iDJdh/FDbwALwDIKqyBw1JhDIxe8kFoN9Rw=",
-  "css/park.css": "sha256-ZkjDjpyHDDtzKwl2Orn91IW23NqDimvlJV5g4pC5WbE=",
+  "css/park.css": "sha256-lAwEavfYGPrNDkIqLLcyJ1vcHtrigjrCCsOVPpDk9OM=",
   "css/style.css": "sha256-UHggjm9fPk52vtgCJg4UuNI2Q6t31ams6zCC8wsauJ8=",
   "js/app.js": "sha256-9dsEA25io4uXyOh78Pwhi1xeeKESxR66PR+7idB9XF8=",
   "js/audio-manifest.js": "sha256-d/cReiRf2dSV19wCa74OlsI4n5qi6gxX2++FtUhlbwo=",
@@ -17,16 +17,16 @@ const SHELL = {
   "js/core.js": "sha256-89qI1WsJ0tIAbo7nF7zjYREKpyrgH8q44CvdAdNGLRk=",
   "js/data.js": "sha256-6s+EIDiBWyhY3ZBxlNvNGW4ZHGQObjtzr25DoW/sFIw=",
   "js/english-data.js": "sha256-k4yVcGroAvXSPwfYwWOQUPofzXOq8B3bXYQaR6muB6U=",
-  "js/english.js": "sha256-LnvWlK0hQ5IdcqGGXmHS+GEyIXHsa0NKpJhOlPWMqL8=",
+  "js/english.js": "sha256-pJF38/4PY46rBqlvWlp8dsnrQMN8SAjiBJMdW1N4rng=",
   "js/games.js": "sha256-1yq2DqgbvzzaLAXtBIystYU5WqmmZcKkecELgV/m4fE=",
   "js/log.js": "sha256-cVPjSYt0YYKfbhAvZwGYmW382M3jOL+HTisXuLyfdnE=",
-  "js/math-gen.js": "sha256-Az85LM/dG8AJAUWfKq8DFYv5BAvkgA2qHHkGRBebbkc=",
+  "js/math-gen.js": "sha256-d3dxD9/7xUPU78E1lLBTR9akZ6QuxSN0utX+qkxDSDA=",
   "js/math.js": "sha256-MG5D6rR96hHYhxin4De18JdzxoLo1c0xx1gbHQ+kz04=",
   "js/offline.js": "sha256-jHGix7br3dPKmQgkGkJeOWpvir3gTBi/KNUZSvlXZzY=",
   "js/park-say.js": "sha256-9P3IUVSr9OhUd+H0SkLAo0yVrUVUMxMazK0i/v0uFkc=",
   "js/park.js": "sha256-8Dg70iL0tSQMEWoNZROMKZZfGyz3zxVLWzA4XRuObE8=",
   "js/profiles.js": "sha256-gteDsqgyRxchG7zv1mselkrY4yrhZNlgQodD8qCoAT4=",
-  "js/quiz.js": "sha256-LNVO9MuZ3TEAOWPqV3/FcR1tyXS3n0jiHOP6hxfbO6o=",
+  "js/quiz.js": "sha256-R2GkOxTpoQUYx4BLeL4kWQr72gT4RXxf8jdymjn5cfs=",
   "js/reading.js": "sha256-AIdg8MshOJ8t72WZny4y/79PIvw3M1nLgyQAHk8R33U=",
   "js/reads.js": "sha256-olMr7GOpZwExfE/R/4ksSsOYGsFtrCGl15PpcniXf2U=",
   "js/review.js": "sha256-G4VD4p1FvPYywrls/HNX/Lt/l9AEsP8dc5GejluelUk=",

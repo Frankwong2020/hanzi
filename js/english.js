@@ -48,9 +48,9 @@
     // 看词找图：自己读；点喇叭求助就不算第一次答对
     read: (set, w) => ({ key: `read:${w[0]}`, prompt: `<div class="en-word en">${w[0]}</div>`, rule: S.enReadPic, hint: '自己读一读，找出对应的图',
       help: w[0], options: four(set, w, asPic), answer: w[0], after: w[0] }),
-    // 看图找词
+    // 看图找词：四个词排成两行两列——strawberry 这样的长词，四个并排放不下
     word: (set, w) => ({ key: `word:${w[0]}`, prompt: bigPic(w[1]), rule: S.enPicWord, hint: '找出对应的词',
-      help: w[0], options: four(set, w, asWord), answer: w[0], after: w[0] }),
+      help: w[0], cols: 2, wide: true, options: four(set, w, asWord), answer: w[0], after: w[0] }),
     // 拼单词：多给两个用不上的字母
     spell(set, w) {
       const spare = shuffle([...'abcdefghijklmnopqrstuvwxyz'].filter(c => !w[0].includes(c))).slice(0, 2);
@@ -86,8 +86,7 @@
     const parts = [...p].reduce((a, ch) => { if (ch === '\uFE0F' && a.length) a[a.length - 1] += ch; else a.push(ch); return a; }, []);
     return parts.length < 2 ? p : `<span class="pics n${parts.length}">${parts.map(x => `<i>${x}</i>`).join('')}</span>`;
   };
-  function sentence(g) {
-    const it = pick(g.items);
+  function sentence(g, it = pick(g.items)) {
     return { key: `sent:${it.t}`, prompt: `<p class="en-sentence en">${it.t}</p>`, rule: S.enSentence, hint: '自己读一读，找出对应的图',
       help: it.t, options: shuffle([it.a, ...it.o]).map(p => ({ key: p, html: sized(p), cls: 'pic-option' })), answer: it.a, after: it.t };
   }
@@ -121,5 +120,6 @@
     round, pick: pickAll
   };
   window.HZPark.register(cfg);
-  window.HZEn = { cfg, ISLANDS, round, pick: pickAll, page: (app, parts) => window.HZPark.page(app, cfg, parts) };
+  window.HZEn = { cfg, ISLANDS, round, pick: pickAll, page: (app, parts) => window.HZPark.page(app, cfg, parts),
+    make: { word: KINDS.word, sentence } }; // 自测用：指定哪个词、哪句话来出题
 })();

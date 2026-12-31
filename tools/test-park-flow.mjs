@@ -593,6 +593,141 @@ async function main() {
       await page.go(hash); await sleep(250); await page.shot(`5-ipad-${name}`);
     }
 
+    // ---- 每一种题在几种屏幕宽度下都排一遍：选项里的字和图不许伸出格子，题面不许伸出屏幕 ----
+    // 线上出过：平板和电脑上“比多少”一行 5 个图，排到旁边的格子里去了（字号只看屏幕宽度，格子宽度另有上限，两边对不上）。
+    // 数学每关随机出若干道（比多少多出一些，保证有 9 个一堆的）；英语的每个词、每句话、每个“为什么”的小问题全部排到。
+    const MEASURE = `
+      const outside = b => {                       // 这个选项里的东西伸出格子多少像素（没伸出是 0）
+        const B = b.getBoundingClientRect(), r = document.createRange();
+        r.selectNodeContents(b);
+        let d = 0;
+        for (const D of [...r.getClientRects(), ...[...b.querySelectorAll('*')].map(e => e.getBoundingClientRect())]) {
+          if (D.width || D.height) d = Math.max(d, B.left - D.left, D.right - B.right, B.top - D.top, D.bottom - B.bottom);
+        }
+        return d > 0.5 ? Math.round(d) : 0;
+      };
+      const overlap = () => {                      // 选项里的一堆东西：同一行相邻两个图叠在一起多少像素（没叠是 0）
+        let d = 0;
+        stage.querySelectorAll('.option .things').forEach(t => {
+          const rs = [...t.children].map(e => e.getBoundingClientRect());
+          rs.forEach((a, i) => { const b = rs[i + 1]; if (b && Math.abs(a.top - b.top) < 1) d = Math.max(d, a.right - b.left); });
+        });
+        return d > 0.5 ? Math.round(d * 10) / 10 : 0;
+      };
+      const shrunk = () => [...stage.querySelectorAll('.option, .option .things')].filter(e => e.style.fontSize).length;
+      const show = q => HZQuiz.run(stage, { sub: 'math', lang: 'zh', questions: [q], onFinish() {} });`;
+    const FIT = `(() => {
+      const stage = document.getElementById('stage');
+      ${MEASURE}
+      const qs = [];
+      HZMathGen.ISLANDS.forEach(isl => isl.skills.forEach(s => HZMathGen.round(s.id, s.id === 'm-most' ? 40 : 10).forEach(q => qs.push(q))));
+      HZEn.ISLANDS.forEach(isl => isl.skills.forEach(s => HZEn.round(s.id).forEach(q => qs.push(q))));
+      PARK_EN.sets.forEach(set => set.words.forEach(w => qs.push(HZEn.make.word(set, w))));
+      PARK_EN.sentences.forEach(g => g.items.forEach(it => qs.push(HZEn.make.sentence(g, it))));
+      PARK_WHY.items.forEach(it => qs.push(HZWhy.quizOf(it, '')));
+      const bad = {};
+      const note = (q, what, d) => { const k = String(q.key).split(':')[0] + ' ' + what; if (!(bad[k] && bad[k].d >= d)) bad[k] = { d, key: q.key }; };
+      for (const q of qs) {
+        show(q);
+        stage.querySelectorAll('.option').forEach(b => { const d = outside(b); if (d) note(q, '选项里的东西伸出格子', d); });
+        const ov = overlap();
+        if (ov) note(q, '一堆东西里相邻的图叠在一起', ov);
+        if (shrunk()) note(q, '样式本身放不下，靠缩小才放下', 1);
+        const over = document.documentElement.scrollWidth - innerWidth;
+        if (over > 0) note(q, '整页横向溢出', over);
+        stage.querySelectorAll('.prompt *').forEach(e => { const D = e.getBoundingClientRect(), d = Math.round(Math.max(-D.left, D.right - innerWidth)); if (d > 0) note(q, '题面伸出屏幕', d); });
+      }
+      HZQuiz.leave();
+      return { n: qs.length, nine: qs.filter(q => /^most:.*9/.test(q.key)).length, bad };
+    })()`;
+    const misfit = [];
+    let nFit = 0, nNine = 0;
+    for (const [w, h] of [[1366, 768], [820, 1180], [768, 1024], [721, 900], [390, 844], [320, 568]]) {
+      await page.size(w, h);
+      await page.go('#/'); await page.go('#/math/m-most');
+      await sleep(150);
+      const r = await page.eval(FIT);
+      nFit += r.n; nNine += r.nine ? 1 : 0;
+      Object.entries(r.bad).forEach(([k, v]) => misfit.push(`${w} 宽：${k} ${v.d}px（${v.key}）`));
+    }
+    expect(misfit.length === 0 && nFit > 4000 && nNine === 6, '六种屏幕宽度：每一种题的选项都排在格子里，题面不出屏幕', misfit.length ? misfit : { nFit, nNine });
+    // 旧一些的 iPad / iPhone 有两处和这里的浏览器不一样：按钮默认带左右各一个字宽的内边距；iOS 14 及更早不认 aspect-ratio（格子的高度跟着字号走）。
+    // 两种都模拟一遍：保险不许动（它的第一版在后一种情况下越缩格子越矮，把字缩到看不见）；前一种还要照样排在格子里。
+    // 后一种不查出格：那些设备上格子本来就偏矮，字体的行高会比格子高几像素。
+    const oldDevice = [], simOk = [];
+    let nOld = 0;
+    for (const [tag, css, all] of [['按钮默认带内边距', 'button{padding:0 1em}', true],
+      ['不认 aspect-ratio', 'button{padding:0 1em} .option,.option.num{aspect-ratio:auto!important}', false]]) {
+      await page.eval(`(() => { const st = document.createElement('style'); st.id = 'old-device'; st.textContent = ${JSON.stringify(css)}; document.head.insertBefore(st, document.head.firstChild); })()`);
+      for (const [w, h] of [[820, 1180], [390, 844]]) {
+        await page.size(w, h);
+        await page.go('#/'); await page.go('#/math/m-most');
+        await sleep(150);
+        // 先确认模拟真的生效了：以后谁在这中间加了整页重载，注入的样式会丢，下面的检查就成了空过
+        simOk.push(await page.eval(`(() => {
+          const b = document.createElement('button'), o = document.createElement('button');
+          o.className = 'option num';
+          document.body.append(b, o);
+          const ok = getComputedStyle(b).paddingLeft === getComputedStyle(b).fontSize && (getComputedStyle(o).aspectRatio === 'auto') === ${!all};
+          b.remove(); o.remove();
+          return ok;
+        })()`));
+        const r = await page.eval(FIT);
+        nOld += r.n;
+        Object.entries(r.bad).filter(([k]) => all || k.includes('靠缩小')).forEach(([k, v]) => oldDevice.push(`${tag}，${w} 宽：${k} ${v.d}px（${v.key}）`));
+      }
+      await page.eval(`document.getElementById('old-device').remove()`);
+    }
+    expect(oldDevice.length === 0 && simOk.length === 4 && simOk.every(Boolean) && nOld > 2600,
+      '旧设备的两处差异（按钮默认内边距、不认 aspect-ratio）：选项照样排在格子里，保险不乱缩', oldDevice.length ? oldDevice : { simOk, nOld });
+    // 截几张给人看：电脑、平板、手机上的 7、8、9 三堆，和最长的那个词
+    for (const [w, h, tag] of [[1366, 768, 'desktop'], [820, 1180, 'ipad'], [390, 844, 'phone']]) {
+      await page.size(w, h);
+      await page.go('#/'); await page.go('#/math/m-most'); await sleep(150);
+      await page.eval(`(() => { const stage = document.getElementById('stage'); ${MEASURE}
+        let q; for (let i = 0; i < 3000; i++) { q = HZMathGen.GEN['m-most'](); if (q.options.map(o => o.key).sort().join('') === '789') break; } show(q); })()`);
+      await sleep(120); await page.shot(`7-${tag}-most-789`);
+      await page.eval(`(() => { const stage = document.getElementById('stage'); ${MEASURE}
+        const set = PARK_EN.sets.find(s => s.words.some(w => w[0] === 'strawberry')); show(HZEn.make.word(set, set.words.find(w => w[0] === 'strawberry'))); })()`);
+      await sleep(120); await page.shot(`7-${tag}-word-strawberry`);
+    }
+    // 保险：哪台设备的字体特别宽、样式算的字号还是放不下时，整组一起缩小到放得下，而且缩得一样多
+    await page.size(820, 1180);
+    await page.go('#/'); await page.go('#/math/m-most'); await sleep(150);
+    const net = await page.eval(`(() => {
+      const stage = document.getElementById('stage');
+      ${MEASURE}
+      const sizes = sel => [...stage.querySelectorAll(sel)].map(e => e.style.fontSize);
+      const worst = () => Math.max(...[...stage.querySelectorAll('.option')].map(outside));
+      const set = PARK_EN.sets[0];
+      const wordQ = text => { const q = HZEn.make.word(set, set.words[0]); q.options[0].html = text; return q; };
+      // 一个长得离谱的词
+      show(wordQ('supercalifragilisticword'));
+      const word = { out: worst(), sizes: sizes('.option') };
+      // 一个只长出一截的词：缩到刚好放下就行，不要缩过头——fill 是字的右边到了格子宽度的几成
+      show(wordQ('strawberrystrawbe'));
+      const b0 = stage.querySelector('.option'), r0 = document.createRange();
+      r0.selectNodeContents(b0);
+      const B0 = b0.getBoundingClientRect();
+      const snug = { out: worst(), sizes: sizes('.option'), fill: Math.round((r0.getBoundingClientRect().right - B0.left) / B0.width * 100) / 100 };
+      // 把一堆东西的图放大，当作“这台设备的图特别宽”：比自己那一列还宽，相邻的会叠在一起，孩子数不清
+      const big = document.createElement('style');
+      big.textContent = '.option.group .things { font-size: 48px; }';
+      document.head.appendChild(big);
+      let m; for (let i = 0; i < 3000; i++) { m = HZMathGen.GEN['m-most'](); if (m.options.some(o => o.key === 9)) break; }
+      show(m);
+      const pile = { out: worst(), overlap: overlap(), sizes: sizes('.option .things') };
+      big.remove();
+      show(m); // 样式恢复以后不该再缩
+      const normal = shrunk();
+      HZQuiz.leave();
+      return { word, snug, pile, normal };
+    })()`);
+    const same = list => list.length > 1 && list.every(x => x && x === list[0]);
+    expect(net.word.out === 0 && same(net.word.sizes) && net.snug.out === 0 && same(net.snug.sizes) && net.snug.fill >= 0.92
+      && net.pile.out === 0 && net.pile.overlap === 0 && same(net.pile.sizes) && net.normal === 0,
+      '保险：字比格子宽、图比自己那一列宽时整组缩到放得下，缩得一样多，不缩过头；平时不动', net);
+
     // ---- 最后一题答完、表扬还没念完就点返回：这一组也要记上 ----
     await freshStart(page, SET_TIER('grow'));
     await page.go('#/math/m-count5');

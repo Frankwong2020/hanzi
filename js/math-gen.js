@@ -18,10 +18,10 @@
   const THINGS = ['🍎', '🐟', '⭐', '🚗', '🐶', '🌸', '🎈', '🍪', '🐥', '⚽', '🍓', '🐞'];
 
   // ---------- 题面零件 ----------
-  /** n 个小图，5 个一行；gone 是最后几个被划掉的。超过 10 个时分成“十个一组”。 */
+  /** n 个小图，5 个一行；gone 是最后几个被划掉的。超过 10 个时分成“十个一组”。--n5 / --n3 是一行 5 个、一行 3 个时的列数（放进选项格子里时用）。 */
   function things(n, e, gone) {
     const cell = i => `<i${i >= n - (gone || 0) ? ' class="gone"' : ''}>${e}</i>`;
-    const block = (from, to) => `<span class="things">${Array.from({ length: to - from }, (_, i) => cell(from + i)).join('')}</span>`;
+    const block = (from, to) => `<span class="things" style="--n5:${Math.min(5, to - from)};--n3:${Math.min(3, to - from)}">${Array.from({ length: to - from }, (_, i) => cell(from + i)).join('')}</span>`;
     return n <= 10 ? block(0, n) : `<span class="thing-rows">${block(0, 10)}${block(10, n)}</span>`;
   }
   const slot = '<b class="slot" data-slot>?</b>';
@@ -59,7 +59,7 @@
     const e = pick(THINGS);
     return {
       key: `most:${least}:${counts.slice().sort().join()}`, rule: least ? S.less : S.more, hint: least ? '哪一堆最少？' : '哪一堆最多？',
-      cols: 3, options: counts.map(n => ({ key: n, html: things(n, e), cls: 'group' })),
+      cols: 3, wide: true, options: counts.map(n => ({ key: n, html: things(n, e), cls: 'group' })),
       answer: least ? Math.min(...counts) : Math.max(...counts), check: { pickFrom: counts, least }
     };
   }

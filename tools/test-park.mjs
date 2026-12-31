@@ -446,6 +446,21 @@ test('数学：往上数说“接着数”，往下数说“倒着数”', () =>
   }
 });
 
+test('排版约定：一堆东西的选项告诉样式自己有几列，放得多的格子标了“宽”', () => {
+  const G = base.HZMathGen;
+  for (let i = 0; i < 60; i++) {
+    const q = G.GEN['m-most']();
+    assert.ok(q.wide && q.cols === 3, '三堆并排的格子要宽');
+    q.options.forEach(o => assert.ok(o.html.includes(`style="--n5:${Math.min(5, o.key)};--n3:${Math.min(3, o.key)}"`), o.html.slice(0, 60)));
+  }
+  base.PARK_EN.sets.forEach(set => set.words.forEach(w => {
+    const q = base.HZEn.make.word(set, w);
+    assert.ok(q.wide && q.cols === 2, '找词的四个词排两行两列：' + w[0]);
+  }));
+  const css = readFileSync(path.join(root, 'css', 'park.css'), 'utf8');
+  ['.options.c2.wide', '.options.c3.wide', 'var(--n5)', 'var(--n3)'].forEach(x => assert.ok(css.includes(x), '样式里要有 ' + x));
+});
+
 test('英语内容：字母、词、图、常见词、句子本身没有重复和歧义', () => {
   const EN = base.PARK_EN;
   assert.deepEqual(EN.letters.map(l => l[0]).join(''), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
