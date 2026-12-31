@@ -4,7 +4,8 @@
 //   · 数学每个关卡随机出几百道题，按题目带的 check 独立验算，选项不重复、恰好一个对
 //   · 英语和“为什么”的内容：一题不能有两个说得通的答案；英语园按美国年级排的小岛、拼读的每种题型
 //   · 所有要朗读的文本都有录音，中文和英语不混在一条里
-import { readFileSync } from 'node:fs';
+//   · 旧 iPad 不认的新表情都有随程序带的图
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -403,6 +404,8 @@ const VOWEL = 'aeiou';
 const SOUND = { vowel: ['ae', 'ei', 'ou'], cons: ['bpv', 'dt', 'gkcq', 'mn', 'fv', 'fs', 'szc', 'vw', 'gj', 'xk', 'xs', 'xc', 'xz'], stop: 'pbtdkg' };
 /** a、b 在不在同一串里。一串是几个词（空格隔开）或者几个字母。 */
 const inGroup = (groups, a, b) => a !== b && groups.some(g => { const t = g.includes(' ') ? g.split(' ') : [...g]; return t.includes(a) && t.includes(b); });
+/** 词尾那个出声的辅音在哪儿：结尾是不出声的 e（cute、made）就是 e 前面那个。 */
+const tailAt = w => (/[aeiou][^aeiou]e$/.test(w) ? w.length - 2 : w.length - 1);
 /** 两个词只差一个字母，而且那两个字母的音很像（词尾的 p t k b d g 互相都算像）。 */
 function alikeWords(a, b) {
   if (a.length !== b.length || a === b) return false;
@@ -410,7 +413,7 @@ function alikeWords(a, b) {
   if (at.length !== 1) return false;
   const x = a[at[0]], y = b[at[0]];
   if (VOWEL.includes(x) && VOWEL.includes(y)) return inGroup(SOUND.vowel, x, y);
-  return inGroup(SOUND.cons, x, y) || (at[0] === a.length - 1 && SOUND.stop.includes(x) && SOUND.stop.includes(y));
+  return inGroup(SOUND.cons, x, y) || (at[0] === tailAt(a) && SOUND.stop.includes(x) && SOUND.stop.includes(y));
 }
 
 // ---------- 题目通用检查 ----------
@@ -641,7 +644,8 @@ test('英语内容：字母、词、图、常见词、句子本身没有重复�
   // 只差一个音、听不清的两个词（will / well、want / went、them / then）不在同一组
   EN.sight.forEach(g => g.words.forEach(a => g.words.forEach(b => assert.ok(!alikeWords(a, b), `${g.id}: ${a} 和 ${b} 听起来太像`))));
   assert.ok(alikeWords('will', 'well') && alikeWords('want', 'went') && alikeWords('them', 'then') && alikeWords('cap', 'cat')
-    && alikeWords('bat', 'pat') && alikeWords('pin', 'pen') && !alikeWords('cat', 'cot') && !alikeWords('cat', 'can') && !alikeWords('thank', 'think'));
+    && alikeWords('bat', 'pat') && alikeWords('pin', 'pen') && !alikeWords('cat', 'cot') && !alikeWords('cat', 'can') && !alikeWords('thank', 'think')
+    && alikeWords('cute', 'cube') && alikeWords('made', 'make') && !alikeWords('cube', 'tube') && !alikeWords('mule', 'mute'));
   // 这些词单念会被读成别的音或别的意思，不能用
   const risky = ['read', 'live', 'wind', 'close', 'tear', 'bow', 'lead', 'a', 'the'];
   allWords.forEach(w => assert.ok(!risky.includes(w), w));
@@ -669,7 +673,7 @@ test('英语拼读的内容：每个词都有图、一张图只配一个词，�
   const setWords = set => (set.groups ? Object.values(set.groups).flatMap(words) : words(set.words));
   const cvc0 = Object.values(PH.cvc).flatMap(words);
   const needPic = [...PH.rhymes.flatMap(r => r.slice(1).flatMap(words)), ...Object.values(PH.starts).flatMap(words),
-    ...Object.values(PH.lasts).flatMap(words), ...Object.values(PH.cvcPics).flatMap(words), ...PH.sets.flatMap(setWords),
+    ...Object.values(PH.lasts).flatMap(words), ...Object.values(PH.cvcPics).flatMap(words), ...PH.sets.filter(set => !set.noPic).flatMap(setWords),
     ...Object.values(PH.plurals).flat().concat(PH.irregular).map(r => words(r)[0]), ...PH.compounds.flat().map(c => c.replace(' ', ''))];
   needPic.forEach(w => assert.ok(PIC[w], `${w} 没有图`));
   Object.keys(PH.pics).forEach(w => assert.ok(needPic.includes(w), `${w} 的图没有用上`));
@@ -732,12 +736,20 @@ test('英语拼读的内容：每个词都有图、一张图只配一个词，�
   }
   assert.deepEqual(plain(PH.vowelAlike), SOUND.vowel);
   assert.deepEqual(plain(PH.consAlike), SOUND.cons);
-  // 按拼写规律分的 16 关
-  assert.equal(PH.sets.length, 16);
+  // 按拼写规律分的 17 关
+  assert.equal(PH.sets.length, 17);
+  // 结尾的 e：a、i、o、u 四个元音各一关（e_e 的词太少太难，美国一年级也不单独教）
+  assert.deepEqual(plain(PH.sets.filter(set => set.isl === 'magic').map(set => set.id)), ['me-a', 'me-i', 'me-o', 'me-u']);
   PH.sets.forEach(set => {
     const all = setWords(set);
     assert.equal(new Set(all).size, all.length, `${set.id}: 词重复`);
-    assert.ok(all.filter(w => !words(set.sayOnly || '').includes(w)).length >= 7, `${set.id}: 能出找图题的词不到 7 个`);
+    if (set.noPic) {
+      // 没有图的一关（u_e 的词几乎都画不出来）：听词找字、短长对子、听写。词要够选项用，都拼得出来，而且有自己的短长对子
+      assert.ok(!set.groups && !set.teams && !set.sayOnly && all.length >= 8, `${set.id}: 词不到 8 个`);
+      all.forEach(w => assert.ok(/^[a-z]{3,6}$/.test(w) && !PIC[w], `${set.id}: ${w}`));
+      all.forEach(w => assert.ok(all.filter(y => y !== w && !alikeWords(w, y)).length >= 3, `${set.id}: ${w} 的干扰项不够`));
+      assert.ok(PH.magic.map(words).filter(m => all.includes(m[1])).length >= 4, `${set.id}: 短长对子不到 4 对`);
+    } else assert.ok(all.filter(w => !words(set.sayOnly || '').includes(w)).length >= 7, `${set.id}: 能出找图题的词不到 7 个`);
     words(set.sayOnly || '').filter(Boolean).forEach(w => assert.ok(all.includes(w) && /^c:/.test(PIC[w]), `${set.id}: sayOnly 只放颜色词 ${w}`));
     if (set.groups) {
       assert.ok(Object.keys(set.groups).length >= 4, `${set.id}: 至少四种字母组合才够出选项`);
@@ -747,11 +759,13 @@ test('英语拼读的内容：每个词都有图、一张图只配一个词，�
     } else if (set.teams) {
       all.forEach(w => assert.ok(set.teams.some(t => w.includes(t)), `${set.id}: ${w} 里没有 ${set.teams}`));
     } else {
-      const v = set.id.slice(-1); // me-a / me-i / me-o：元音 + 辅音 + 不出声的 e
+      const v = set.id.slice(-1); // me-a / me-i / me-o / me-u：元音 + 辅音 + 不出声的 e
       all.forEach(w => assert.ok(new RegExp(`${v}[^aeiou]+es?$`).test(w), `${set.id}: ${w}`));
     }
   });
   PH.magic.map(words).forEach(([short, long]) => assert.ok(long === short + 'e' && /^[^aeiou]+[aiou][^aeiou]$/.test(short), `${short} ${long}`));
+  // u 的短长对子（cub cube）里长的那个都在 u_e 那一关里
+  PH.magic.map(words).filter(m => /u/.test(m[0])).forEach(m => assert.ok(setWords(PH.sets.find(set => set.id === 'me-u')).includes(m[1]), m[1]));
   // 复数
   PH.plurals.s.map(words).forEach(([one, many, bad]) => assert.ok(many === one + 's' && bad !== many && bad.startsWith(one.slice(0, -1)), one));
   PH.plurals.es.map(words).forEach(([one, many, bad]) => assert.ok(many === (one.endsWith('y') ? one.slice(0, -1) + 'ies' : one + 'es') && bad === one + 's', one));
@@ -804,8 +818,9 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
       others.forEach(L => assert.ok(!(PH.LAST_AVOID[q.answer] || '').includes(L), `${what}: ${q.answer} 和 ${L} 结尾的音分不出来`));
       assert.equal(q.after, SAY.endsWith(what, q.answer));
     } else if (kind === 'pfind') {
-      assert.ok(q.say === what && q.answer === what);
-      q.options.forEach(o => assert.ok(cvcWords.includes(o.key), o.key));
+      assert.ok(q.say === what && q.answer === what && q.options.length === 4);
+      const from = phSet(id) ? words(phSet(id).words) : cvcWords;
+      q.options.forEach(o => assert.ok(from.includes(o.key), o.key));
       others.forEach(o => assert.ok(!alikeWords(what, o), `听词找字：${what} 和 ${o} 听不清`));
     } else if (kind === 'mid') {
       assert.ok(q.answer === what[1] && q.say === what && /data-slot/.test(q.prompt));
@@ -838,7 +853,10 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
       assert.deepEqual(q.options.map(o => o.key).sort(), [...mine, ...rest].sort());
       const v = m => [...m[0]].find(c => VOWEL.includes(c));
       assert.notEqual(v(mine), v(rest), `两对词的元音要不一样：${mine} ${rest}`);
+      // 也不能是容易听混的两个元音：o 和 u 算像，词尾的 t、d 又算像，cut 和 cod 放在一起就分不清了
+      assert.ok(!inGroup(SOUND.vowel, v(mine), v(rest)), `两对词的元音听起来像：${mine} ${rest}`);
       assert.deepEqual(q.after, mine);
+      if (phSet(id)) assert.ok(words(phSet(id).words).includes(mine[1]), `${id}: 对子 ${mine} 不是这一关的`);
     } else if (kind === 'plural') {
       const row = Object.values(PH.plurals).flat().concat(PH.irregular).map(words).find(r => r[0] === what);
       assert.ok(q.answer === row[1] && q.help === row[1] && q.options.length === 3 && q.options.every(o => row.includes(o.key)), q.key);
@@ -891,7 +909,7 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
           kinds.add(kind);
           const others = (q.options || []).map(o => o.key).filter(k => k !== q.answer);
           checkPhonics(q, kind, what, s.id);
-          if (kind === 'spell' || kind === 'pspell') checkSpare(q);
+          if (kind === 'spell' || kind === 'pspell') { checkSpare(q); assert.ok(!RUDE.some(r => q.tiles.join('').includes(r)), `${q.key}: 字母块连着排出了 ${q.tiles.join('')}`); }
           if (kind === 'first') {
             assert.equal(q.answer, what[0].toUpperCase());
             assert.equal(q.after, SAY.letterWord(q.answer, what));
@@ -926,8 +944,10 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
       // 拼读的关卡：该有的题型都出过
       const set = phSet(s.id);
       const want = /^e-cvc-/.test(s.id) ? ['pfind', 'pread', 'pword', 'pspell'].concat(s.id === 'e-cvc-mix' ? ['mid'] : [])
-        : set ? [set.groups ? 'chunk' : set.teams ? 'team' : 'phear', 'phear', 'pread', 'pword', 'pspell'] : [];
+        : set && set.noPic ? ['pfind', 'pair', 'pspell']
+          : set ? [set.groups ? 'chunk' : set.teams ? 'team' : 'phear', 'phear', 'pread', 'pword', 'pspell'] : [];
       want.forEach(k => assert.ok(kinds.has(k), `${s.id}: 没出过 ${k}（出过 ${[...kinds]}）`));
+      if (set && set.noPic) assert.deepEqual([...kinds].sort(), want.slice().sort(), `${s.id}: 没有图的一关不出要看图的题`);
     }
   }
 });
@@ -955,6 +975,25 @@ test('英语：第一个字母和大小写的“不能同题”表两边对称',
   for (const table of [EN.FIRST_AVOID, EN.CASE_AVOID]) {
     Object.keys(table).forEach(a => [...table[a]].forEach(b => assert.ok((table[b] || '').includes(a), `${a} 避开 ${b}，${b} 也要避开 ${a}`)));
   }
+  // apple、octopus、umbrella 开头都是短元音，和字母的名字不一样，听起来又都像“啊”：A、O、U 三个不放在同一题里
+  for (const [a, b] of ['AO', 'AU', 'OU']) assert.ok(EN.FIRST_AVOID[a].includes(b), `${a} 和 ${b} 不同题`);
+});
+
+// 拼字母的那一排字母块是打乱的。cute 多给一个 n、cube 多给一个 m，就可能正好连着排出不雅的词：排出来了要重新打乱
+const RUDE = ['fuc', 'fuk', 'cunt', 'cum', 'shit', 'tit', 'ass', 'sex', 'dick', 'cock', 'piss', 'fag', 'nig', 'poo', 'pee'];
+test('英语：拼字母的字母块打乱以后，不连着排出不雅的词', () => {
+  const { HZPhon, PARK_PHON } = open({}, D);
+  assert.deepEqual(PARK_PHON.tilesNot.split(' ').sort(), RUDE.slice().sort());
+  for (const w of ['cute', 'cube', 'tune', 'mule', 'cut', 'nut', 'duck', 'truck', 'six', 'sit', 'pet']) {
+    for (let i = 0; i < 3000; i++) {
+      const row = [...HZPhon.tiles(w)];
+      assert.ok(!RUDE.some(r => row.join('').includes(r)), `${w}: ${row.join('')}`);
+      assert.equal(row.length, w.length + 2);
+      [...w].forEach(c => assert.ok(row.includes(c), `${w}: 少了 ${c}`));
+    }
+  }
+  // 还是打乱的：不会为了躲开这些词就老是同一个排法
+  assert.ok(new Set(Array.from({ length: 200 }, () => HZPhon.tiles('cute').join(''))).size > 50);
 });
 
 // ---------- 十万个为什么 ----------
@@ -1013,4 +1052,44 @@ test('朗读文本：中文和英语不混在一条里（各用各的声音）�
 test('新园所有要朗读的文本都有录音', () => {
   const missing = [...TEXTS].filter(t => !Object.prototype.hasOwnProperty.call(base.HANZI_AUDIO, t));
   assert.deepEqual(missing.slice(0, 10), [], `还有 ${missing.length} 条没有录音，运行 python tools/make-audio.py`);
+});
+
+// ---------- 表情 ----------
+// 旧 iPad（iOS 12）的系统表情只到 2018 年那一批（Emoji 11），更新的在上面是一个方框。下面是 2019 年以后才有的表情所在的码位
+const NEWER = [[0x1F6D5, 0x1F6D7], [0x1F6DC, 0x1F6DF], [0x1F6FA, 0x1F6FC], [0x1F7E0, 0x1F7EB], [0x1F7F0, 0x1F7F0], [0x1F90C, 0x1F90F],
+  [0x1F93F, 0x1F93F], [0x1F971, 0x1F972], [0x1F977, 0x1F979], [0x1F97B, 0x1F97B], [0x1F9A3, 0x1F9AF], [0x1F9BA, 0x1F9BF], [0x1F9C3, 0x1F9CF],
+  [0x1FA70, 0x1FAFF]];
+// 用连接符拼起来的表情，新旧看不出来，要一个个查。这几个查过，2018 年以前就有
+const OLD_JOINED = ['👨‍👩‍👧', '👩‍🏫', '👩‍🍳'];
+test('旧 iPad 不认的新表情：内容里用到的都有随程序带的图（js/emo.js），样式表里不用', () => {
+  const w = {};
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(src('emo'), w, { filename: 'emo.js' }); // 没有页面的时候它只交出图，不做别的
+  const pics = plain(w.HZ_EMO.pics);
+  const JOINED = /\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)+/gu;
+  const newer = ch => NEWER.some(([a, b]) => ch.codePointAt(0) >= a && ch.codePointAt(0) <= b);
+  const used = file => {
+    const text = readFileSync(path.join(root, file), 'utf8');
+    return [...(text.match(JOINED) || []).filter(x => !OLD_JOINED.includes(x)), ...[...text.replace(JOINED, '')].filter(newer)];
+  };
+  const content = readdirSync(path.join(root, 'js')).filter(f => f.endsWith('.js') && !['emo.js', 'audio-manifest.js', 'stroke-data.js'].includes(f))
+    .map(f => 'js/' + f).concat(['index.html']);
+  const missing = new Set();
+  content.forEach(f => used(f).forEach(e => { if (!pics[e]) missing.add(`${f} ${e}`); }));
+  assert.deepEqual([...missing], [], '这些表情旧 iPad 不认：加到 tools/make-emo.mjs 的 LIST 里重新生成，或者换一个 2018 年以前就有的');
+  // 肤色修饰符跟在表情后面，换图的时候会被拆开
+  content.forEach(f => assert.ok(!/\p{Emoji_Modifier}/u.test(readFileSync(path.join(root, f), 'utf8')), `${f}: 不要用带肤色的表情`));
+  // 样式表里的字（content: "…"）不经过换图，所以那里一个新表情都不能有
+  readdirSync(path.join(root, 'css')).forEach(f => assert.deepEqual(used('css/' + f), [], `css/${f}`));
+  // 图是下载来的、又直接放进页面：只能是形状和颜色，不能有别的标签、属性、链接
+  const SHAPE = /<(?:path|circle|ellipse|rect|polygon|g)(?: (?:fill|d|cx|cy|r|rx|ry|x|y|width|height|transform|opacity|points|fill-opacity|fill-rule|clip-rule)="[-#\w.,\s()]*")*\/?>|<\/g>/g;
+  for (const [emoji, svg] of Object.entries(pics)) {
+    const HEAD = '<svg viewBox="0 0 36 36">', TAIL = '</svg>';
+    assert.ok(svg.startsWith(HEAD) && svg.endsWith(TAIL), `${emoji}: 开头结尾`);
+    assert.equal(svg.slice(HEAD.length, -TAIL.length).replace(SHAPE, ''), '', `${emoji}: 有形状以外的东西`);
+    assert.ok(!svg.includes("'") && !svg.includes('\\'), `${emoji}: 有引号或反斜杠`);
+  }
+  // 页面上第一个加载：别的脚本画出内容之前它就要盯着了
+  assert.match(readFileSync(path.join(root, 'index.html'), 'utf8'), /<body>[^]*?<script src="js\/emo\.js"><\/script>\s*<script src="vendor\//);
 });

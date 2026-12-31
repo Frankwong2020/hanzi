@@ -51,9 +51,9 @@
     // 看图找词：四个词排成两行两列——strawberry 这样的长词，四个并排放不下
     word: (set, w) => ({ key: `word:${w[0]}`, prompt: bigPic(w[1]), rule: S.enPicWord, hint: '找出对应的词',
       help: w[0], cols: 2, wide: true, options: four(set, w, asWord), answer: w[0], after: w[0] }),
-    // 拼单词：多给两个用不上的字母（怎么挑见 english-phonics.js 的 spare：不给“拼上去也说得通”的字母）
+    // 拼单词：多给两个用不上的字母（怎么挑见 english-phonics.js 的 spare：不给“拼上去也说得通”的字母；tiles 把它们和词里的字母一起打乱）
     spell: (set, w) => ({ key: `spell:${w[0]}`, type: 'tiles', prompt: bigPic(w[1]), say: w[0], rule: S.enSpell, hint: '按顺序点字母，把它拼出来',
-      answer: w[0], tiles: shuffle([...w[0], ...PHON.spare(w[0])]), after: w[0] })
+      answer: w[0], tiles: PHON.tiles(w[0]), after: w[0] })
   };
   /** 一组词的一关：2 听 + 2 读 + 2 找词 + 2 拼（拼不了的词改成找词）；按 Pre-K 学的时候全是听词找图。 */
   function setRound(set) {

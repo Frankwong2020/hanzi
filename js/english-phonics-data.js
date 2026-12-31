@@ -127,6 +127,7 @@ window.PARK_PHON = {
   // groups：按开头（at: start）或结尾（at: end）的两个字母分组，出“缺了哪两个字母”的题；alike：听起来像的两种开头不同题
   // teams：这一关练的元音组合，出“缺了哪两个字母”的题
   // sayOnly：颜色词。色块和别的图放在一起时，“绿色”也可以说是那只青蛙，所以它们只出“缺了哪两个字母”，不出找图、找词
+  // noPic：这一关的词画不出来（u_e：tune、rule、cute、huge），不出看图的题，改成听词找字、短长对子（cub cube）和听写
   sets: [
     { id: 'di-start', isl: 'digraph', name: 'sh ch th wh 开头', icon: '🚢', at: 'start',
       groups: { sh: 'ship shoe sheep shell shirt shark', ch: 'chair cheese chick cherries chocolate', th: 'three thirteen thirty thumb', wh: 'whale white' },
@@ -146,6 +147,7 @@ window.PARK_PHON = {
     { id: 'me-a', isl: 'magic', name: 'a_e：cake', icon: '🍰', words: 'cake snake plane grapes whale skate game wave vase plate' },
     { id: 'me-i', isl: 'magic', name: 'i_e：bike', icon: '🚲', words: 'bike five nine fire smile dice rice kite bride' },
     { id: 'me-o', isl: 'magic', name: 'o_e：nose', icon: '👃', words: 'nose rose phone bone globe hole note' },
+    { id: 'me-u', isl: 'magic', name: 'u_e：cube', icon: '🧊', noPic: true, words: 'cube tube cute huge mule tune rule flute rude use' },
     { id: 'vt-ee', isl: 'team', name: 'ee ea：bee、leaf', icon: '🐝', teams: ['ee', 'ea'], words: 'bee tree sheep three cheese sleep leaf peach tea beach meat' },
     { id: 'vt-ai', isl: 'team', name: 'ai ay：rain、crayon', icon: '🌧️', teams: ['ai', 'ay'], words: 'rain train snail brain chain paint rainbow crayon birthday' },
     { id: 'vt-oa', isl: 'team', name: 'oa ow：boat、snow', icon: '⛵', teams: ['oa', 'ow'], words: 'boat goat coat soap road snow bowl' },
@@ -173,6 +175,8 @@ window.PARK_PHON = {
     forty: 'ar', shorts: 'ir ar', corn: 'oo', popcorn: 'oo', shirt: 'ar', burger: 'oo', bowl: 'aw',
     foot: 'ar ee', football: 'ar ee', spoon: 'or', dinosaur: 'oa oo ou', paint: 'or oo', point: 'or oo', horse: 'ar', house: 'ar', mouse: 'ar', cheese: 'ar',
     fig: 'a', fog: 'a', six: 'e u', fix: 'u', fox: 'u', wag: 'o', wig: 'o', got: 'i', nod: 'a', nap: 'i', sad: 'o', hug: 'a', hog: 'a' },
+  // 拼字母的那一排字母块是打乱的，多给的两个字母可能正好凑出不雅的词（cute 多给 n、cube 多给 m）：连着排出下面这些就重新打乱
+  tilesNot: 'fuc fuk cunt cum shit tit ass sex dick cock piss fag nig poo pee',
   // 结尾不出声的 e 把前面的元音变长：[短, 长]
   magic: ['cap cape', 'can cane', 'tap tape', 'man mane', 'mad made', 'plan plane', 'kit kite', 'pin pine', 'fin fine', 'rid ride', 'bit bite',
     'dim dime', 'hid hide', 'rip ripe', 'slid slide', 'hop hope', 'not note', 'rod rode', 'cod code', 'cub cube', 'tub tube', 'cut cute', 'hug huge'],

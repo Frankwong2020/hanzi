@@ -441,7 +441,7 @@ async function main() {
     await page.go('#/math');
     expect(!(await page.has('.grade-jump')) && !(await page.has('.grade-tag')), '数学园不分年级：没有年级的按钮和标签');
     const MAGIC = await page.eval('PARK_PHON.magic.map(p => p.split(" "))');
-    for (const [id, kinds] of [['e-di-start', 'chunk phear pread pword pspell'], ['e-magic', 'pair'], ['e-vt-er', 'phear team pread pword pspell'], ['e-plural2', 'plural'],
+    for (const [id, kinds] of [['e-di-start', 'chunk phear pread pword pspell'], ['e-magic', 'pair'], ['e-me-u', 'pfind pair pspell'], ['e-vt-er', 'phear team pread pword pspell'], ['e-plural2', 'plural'],
       ['e-compound2', 'comp'], ['e-contract', 'short long'], ['e-riddle2', 'sent']]) {
       await page.played();
       await page.go('#/'); await page.go('#/en/' + id);
@@ -458,6 +458,10 @@ async function main() {
         `${id}：一关 8 道，题型是 ${kinds}`, Object.keys(got));
       expect((await page.store()).en.skills[id].s === 3, `${id}：全对记三颗星`);
       // 答对以后把这一对词连着念一遍（after 是两段）
+      // u_e 这一关的词没有图：题面上不出图，对子只出 u 的（cub、cube）
+      if (id === 'e-me-u') {
+        expect(r.seen.every(q => !/big-pic/.test(q.prompt || '') && (q.key.split(':')[0] !== 'pair' || /u/.test(q.answer))), 'u_e：不出看图的题，对子都是 u 的', r.seen.map(q => q.key));
+      }
       if (id === 'e-magic') {
         expect(r.seen.slice(0, 7).every((q, i) => { const pair = MAGIC.find(m => m.includes(q.answer)); return heard[i + 1].join('|').includes(pair.join('|')); }),
           '短还是长：答对以后把一对词（cap、cape）连着念一遍', heard.slice(1, 3));
@@ -630,15 +634,79 @@ async function main() {
       ['#/en/e-abc1', 'en-letter'], ['#/en/e-case', 'en-case'], ['#/en/e-first', 'en-first'], ['#/en/e-colors', 'en-colors'], ['#/en/e-num', 'en-num'], ['#/en/e-read3', 'en-sentence'],
       ['#/en/e-rhyme', 'en-rhyme'], ['#/en/e-same', 'en-same'], ['#/en/e-last', 'en-last'], ['#/en/e-magic', 'en-magic'], ['#/en/e-plural', 'en-plural'], ['#/en/e-compound1', 'en-compound'],
       ['#/en/e-contract', 'en-contract'], ['#/en/e-read5', 'en-sentence-long'], ['#/en/e-riddle1', 'en-riddle'], ['#/hanzi', 'hanzi-home'], ['#/parent', 'parent']];
-    const wide = [];
+    const wide = [], undrawn = [];
+    // 旧 iPad 不认的新表情（js/emo.js 里列的那些）：页面上还留着没换成图的文字
+    const RAW_EMOJI = `(() => {
+      const re = new RegExp(Object.keys(HZ_EMO.pics).join('|'));
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false), out = [];
+      while (walk.nextNode()) if (!/SCRIPT|STYLE/.test(walk.currentNode.parentNode.nodeName) && re.test(walk.currentNode.nodeValue)) out.push(walk.currentNode.nodeValue.trim().slice(0, 12));
+      return out.join(' ');
+    })()`;
     for (const [hash, name] of pages) {
       await page.go(hash);
       await sleep(250);
       const over = await page.overflow();
       if (over.length) wide.push(hash + ' ← ' + over.join(' '));
+      const raw = await page.eval(RAW_EMOJI);
+      if (raw) undrawn.push(hash + ' ← ' + raw);
       await page.shot(`4-phone-${name}`);
+      if (name === 'hanzi-home') {
+        // 两张并排的小卡片很窄：名字（限时挑战、我的徽章）和下面那行小字要各占一行，不能折成“限时挑 / 战”；
+        // 等级的名字（汉字小芽）也不能拆开。320 是最窄的手机
+        const look = `(() => {
+          const one = e => e.getBoundingClientRect().height <= 1.6 * parseFloat(getComputedStyle(e).fontSize);
+          const cards = [...document.querySelectorAll('.quick-card')];
+          const bad = cards.filter(c => !one(c.querySelector('b')) || (!c.classList.contains('reads') && !one(c.querySelector('small')))).map(c => c.querySelector('b').textContent);
+          const r = document.createRange(); r.selectNodeContents(document.querySelector('.level-title').firstChild);
+          if (new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1) bad.push('等级的名字');
+          return { n: cards.length, bad };
+        })()`;
+        const folded = [];
+        for (const w of [390, 320]) {
+          await page.size(w, 844);
+          await sleep(120);
+          const got = await page.eval(look);
+          if (got.n !== 3 || got.bad.length) folded.push([w, got]);
+          folded.push(...(await page.overflow()).map(o => [w, o]));
+        }
+        await page.size(390, 844);
+        expect(folded.length === 0, '手机：汉字园首页小卡片和等级的名字不折行（390 和 320 宽）', folded);
+        // 主题的图标里有三个是新表情（站着的人、听诊器、两个人手拉手）：换成了图，大小和别的图标差不多
+        const drawn = await page.eval(`[...document.querySelectorAll('.home hz-emo')].map(e => [e.getAttribute('data-e'), Math.round(e.getBoundingClientRect().width), e.querySelectorAll('svg > *').length])`);
+        expect(drawn.map(d => d[0]).sort().join() === ['🧍', '🩺', '🧑‍🤝‍🧑'].sort().join() && drawn.every(([, w, n]) => w >= 12 && w <= 80 && n > 0),
+          '汉字园首页：三个新表情的主题图标换成了随程序带的图', drawn);
+      }
     }
     expect(wide.length === 0, '手机：各个页面都不横向溢出', wide);
+    expect(undrawn.length === 0, '手机：各个页面上旧 iPad 不认的新表情都换成了图', undrawn);
+    // 后来才写上去的字也要换（守关挑战里掉了的心是直接改文字的）；别的表情和字原样留着
+    const late = await page.eval(`(async () => {
+      const tick = () => new Promise(r => setTimeout(r, 0));
+      const box = document.createElement('p');
+      box.innerHTML = '椅子🪑和🧑‍🤝‍🧑还有🍎';
+      document.body.appendChild(box);
+      await tick();
+      const first = [[...box.querySelectorAll('hz-emo')].map(e => e.getAttribute('data-e')).join('+'), box.textContent];
+      // 图要有名字（开着旁白的时候念得出来）：用原来那个表情当名字，和没换之前一样
+      const named = [...box.querySelectorAll('hz-emo')].map(e => e.getAttribute('role') + ':' + e.getAttribute('aria-label')).join(' ');
+      box.textContent = '❤️❤️🤍';
+      await tick();
+      const second = [box.querySelectorAll('hz-emo').length, box.textContent];
+      box.firstChild.nodeValue = '🤍';
+      await tick();
+      const third = [box.querySelectorAll('hz-emo').length, box.textContent];
+      box.remove();
+      // 下拉框的选项里放不了图，换了还会把选项的值弄丢：原样留着
+      const list = document.createElement('select');
+      list.innerHTML = '<option>🪑</option>';
+      document.body.appendChild(list);
+      await tick();
+      const fourth = [list.querySelectorAll('hz-emo').length, list.value];
+      list.remove();
+      return [first, second, third, fourth, named];
+    })()`);
+    expect(JSON.stringify(late) === JSON.stringify([['🪑+🧑‍🤝‍🧑', '椅子和还有🍎'], [1, '❤️❤️'], [2, ''], [0, '🪑'], 'img:🪑 img:🧑‍🤝‍🧑']),
+      '新表情：后来写上去、改掉的字也换成图（图带着原来表情的名字），别的字和表情不动；下拉框的选项不换', late);
     // 手机上把英语四种题各截一张、为什么的小问题截一张
     await page.go('#/en/e-food');
     const got = {}, wideEn = [];

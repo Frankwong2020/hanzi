@@ -102,6 +102,8 @@
   const canSpell = w => /^[a-z]{3,6}$/.test(w);
   // 词尾的 p t k b d g 常常只做口型、不出声（cap / cat / cab 听起来差不多），所以词尾这几个互相都算像
   const STOPS = 'pbtdkg';
+  /** 词尾那个出声的辅音在哪儿：结尾是不出声的 e（cute、made）就是 e 前面那个。 */
+  const tailAt = w => (/[aeiou][^aeiou]e$/.test(w) ? w.length - 2 : w.length - 1);
   /**
    * 多给的两个字母。和词里的字母听起来像的不给（cat 不给 k：拼成 kat 也说得通；也不给 p：cap 和 cat 词尾听不清）；
    * 三字母词多给一个不像的元音；别的词里元音的写法本来就要记（sheep 不是 sheap），只多给辅音，
@@ -115,8 +117,18 @@
     if (cvc) out.push(pick(VOWELS.filter(c => c !== w[1] && !together(PH.vowelAlike, c, w[1]))));
     return out;
   }
+  const RUDE = words(PH.tilesNot);
+  /** 拼 w 用的一排字母块：词里的字母加上多给的两个，打乱。正好连着排出不雅的词就重新打乱。 */
+  function tiles(w) {
+    const all = [...w, ...spare(w)];
+    for (let n = 0; n < 30; n++) {
+      const row = shuffle(all);
+      if (!RUDE.some(r => row.join('').includes(r))) return row;
+    }
+    return all.sort(); // 打乱 30 次都躲不开（实际碰不到）：按字母顺序排
+  }
   const spell = w => ({ key: `pspell:${w}`, type: 'tiles', prompt: PIC[w] ? bigPic(w) : '', say: w, rule: S.enSpell, hint: '按顺序点字母，把它拼出来',
-    answer: w, tiles: shuffle([...w, ...spare(w)]), after: w });
+    answer: w, tiles: tiles(w), after: w });
 
   // ---------- K 年级：短元音的三字母词 ----------
   /** 两个词听起来会不会分不清：只差一个字母，而那两个字母的音很像（will / well、them / then、cap / cat）。 */
@@ -124,7 +136,7 @@
     if (!near(a, b)) return false;
     const i = [...a].findIndex((c, n) => c !== b[n]), x = a[i], y = b[i];
     if (VOWELS.includes(x) && VOWELS.includes(y)) return together(PH.vowelAlike, x, y);
-    return together(PH.consAlike, x, y) || (i === a.length - 1 && STOPS.includes(x) && STOPS.includes(y));
+    return together(PH.consAlike, x, y) || (i === tailAt(a) && STOPS.includes(x) && STOPS.includes(y));
   }
   /** 听词找字。byVowel：优先用只差元音的词当干扰项（cat / cot / cut）。 */
   function hearWord(w, pool, byVowel) {
@@ -164,6 +176,7 @@
   // ---------- 一、二年级：按拼写规律分的词 ----------
   function setSkill(set) {
     const all = set.groups ? Object.values(set.groups).flatMap(words) : words(set.words);
+    if (set.noPic) return soundSkill(all);
     const only = words(set.sayOnly);
     const plain = all.filter(w => !only.includes(w));
     const bitOf = w => (set.groups ? Object.keys(set.groups).find(c => words(set.groups[c]).includes(w)) : set.teams.find(t => w.includes(t)));
@@ -188,14 +201,26 @@
     return { one: () => { const kind = pick(kinds); return make(kind, pick(pools[kind])); }, round: () => planned(plan, pools, make) };
   }
 
-  /** 结尾有没有 e：听一个词，在两对“短 / 长”里找出来。另一对用别的元音，免得两对之间又有听不清的。 */
+  /** 结尾有没有 e：听一个词，在两对“短 / 长”里找出来。另一对用听起来不像的另一个元音，免得两对之间又有听不清的。 */
   const PAIRS = PH.magic.map(words);
   const vowelOf = p => [...p[0]].find(c => VOWELS.includes(c));
-  function pair() {
-    const p = pick(PAIRS), w = pick(p);
-    const other = pick(PAIRS.filter(q => vowelOf(q) !== vowelOf(p)));
+  function pairOf(p) {
+    const w = pick(p);
+    // 另一对的元音也不能是容易听混的（o 和 u）：词尾的 t、d 本来就听不清，cut 和 cod 放在一起就分不出来了
+    const other = pick(PAIRS.filter(q => vowelOf(q) !== vowelOf(p) && !together(PH.vowelAlike, vowelOf(q), vowelOf(p))));
     return { key: `pair:${w}`, say: w, rule: S.enPair, hint: '听一听，是哪个词？', cols: 2, wide: true,
       options: shuffle([...p, ...other]).map(asWord), answer: w, after: p };
+  }
+  const pair = () => pairOf(pick(PAIRS));
+  /** 词画不出来的一关（u_e）：全靠听。听词找字、这一关自己的短长对子（cub cube）、听写。 */
+  function soundSkill(all) {
+    const mine = PAIRS.filter(p => all.includes(p[1]));
+    // 对子按短的那个词（cub）来记“用过了”：长的那个（cube）在这一关的词里，会被听词找字先用掉，一关里就凑不出三对不一样的
+    const pools = { pfind: all, pair: mine.map(p => p[0]), pspell: all.filter(canSpell) };
+    const make = (kind, w) => (kind === 'pfind' ? hearWord(w, all) : kind === 'pair' ? pairOf(mine.find(p => p[0] === w)) : spell(w));
+    const plan = ['pfind', 'pfind', 'pfind', 'pair', 'pair', 'pair', 'pspell', 'pspell'];
+    const kinds = [...new Set(plan)];
+    return { one: () => { const kind = pick(kinds); return make(kind, pick(pools[kind])); }, round: () => planned(plan, pools, make) };
   }
 
   // ---------- 二年级：词的变化 ----------
@@ -247,6 +272,6 @@
       skill('contract', "缩写：don't", '✂️', contraction)]
   };
 
-  window.HZPhon = { islands, pic, PIC, spare, soundAlike, near, clash, together,
+  window.HZPhon = { islands, pic, PIC, spare, tiles, soundAlike, near, clash, together,
     make: { hearWord, hearPic, picWord, readPic, spell, mid, compound, plural } }; // make：自测用，指定用哪个词来出题
 })();

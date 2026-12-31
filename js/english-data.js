@@ -16,8 +16,9 @@ window.PARK_EN = {
   ],
   // “第一个字母”只听不看：这些字母开头的音分不出来（cat 的 C/K，giraffe 的 G/J，city 的 C/S），不能同时当选项；
   // queen 的图孩子可能叫成 princess（P）；apple 开头的音和短 e 很像（A/E）；
-  // E 用 ear 不用 egg：egg 开头是 “eh”，听起来像字母 A 的名字。ear 开头就念 “E”，但它又像 year（Y），学过拼读的孩子还会把开头的音当成短 i（I）；看到耳朵想到 hear（H）
-  FIRST_AVOID: { C: 'KQS', K: 'CQ', Q: 'CKP', P: 'Q', G: 'J', J: 'G', S: 'C', E: 'AIYH', A: 'E', I: 'E', Y: 'E', H: 'E' },
+  // E 用 ear 不用 egg：egg 开头是 “eh”，听起来像字母 A 的名字。ear 开头就念 “E”，但它又像 year（Y），学过拼读的孩子还会把开头的音当成短 i（I）；看到耳朵想到 hear（H）；
+  // apple、octopus、umbrella 是美国课堂上 A、O、U 的标准例词，可开头都是短元音，和字母的名字不一样，听起来又都像“啊”（学过拼音的孩子会想到 a）：A、O、U 不同题
+  FIRST_AVOID: { C: 'KQS', K: 'CQ', Q: 'CKP', P: 'Q', G: 'J', J: 'G', S: 'C', E: 'AIYH', A: 'EOU', I: 'E', Y: 'E', H: 'E', O: 'AU', U: 'AO' },
   // “听名字找字母”：名字听起来像的字母不同时当选项（B、D、P、T…… 都是“某 + ee”；A、J、K；M、N；F、S、X；I、Y；Q、U；G、J）。
   // A、E 也分开：家里实际听的时候把 E 听成过 A
   HEAR_ALIKE: ['BCDEGPTVZ', 'AJK', 'AE', 'MN', 'FSX', 'IY', 'QU', 'GJ'],

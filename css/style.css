@@ -166,6 +166,10 @@ main { max-width: 960px; margin: 0 auto; padding: 16px; }
 .result p { color: var(--soft); margin-bottom: 24px; }
 .result b { color: var(--c); font-size: 1.4em; }
 
+/* 随程序带的表情图（js/emo.js 把旧 iPad 不认的表情换成它）：和一个表情一样大，跟着周围的字号走 */
+hz-emo { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.2em; }
+hz-emo svg { display: block; width: 100%; height: 100%; }
+
 /* 等级、连续天数、快捷入口 */
 .level-card {
   display: flex; align-items: center; gap: 16px; background: var(--card);
@@ -469,6 +473,19 @@ a.link { display: inline-block; }
   .topbar { grid-template-columns: 1fr auto 1fr; }
   .who-chip b { display: none; } /* 窄窗口只留头像 */
   .who-chip { padding: 4px 6px; }
+}
+/* 手机上两张并排的小卡片只有一百多宽：图标放到上面，名字（限时挑战、我的徽章）和下面那行小字才能各占一行，不折成“限时挑 / 战” */
+@media (max-width: 480px) {
+  .quick-card:not(.reads) { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 8px; }
+  .quick-card:not(.reads) span { grid-row: auto; font-size: 34px; line-height: 1.15; }
+  .quick-card:not(.reads) b { font-size: 18px; }
+  .quick-card:not(.reads) small { font-size: 13px; }
+  /* 等级卡：三样东西挤一行，中间只剩一百来宽。收紧间距，等级的名字（汉字小芽）整个留在一行里 */
+  .level-card { gap: 10px; padding: 12px; }
+  .level-icon { font-size: 44px; }
+  .level-title { font-size: 21px; word-break: keep-all; }
+  .level-title small { white-space: nowrap; }
+  .streak { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .confetti { display: none; }

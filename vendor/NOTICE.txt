@@ -13,4 +13,10 @@
    LICENSE-hanzi-writer.txt（MIT）、ARPHICPL.TXT（Arphic Public License）。
 
 3. 朗读录音（audio/，由 tools/make-audio.py 生成）
-   用微软在线语音 zh-CN-XiaoxiaoNeural 合成（通过 edge-tts）。
+   用微软在线语音合成（通过 edge-tts）：中文 zh-CN-XiaoxiaoNeural，英语 en-US-JennyNeural（个别词用 en-US-AriaNeural）。
+
+4. 随程序带的表情图（js/emo.js，由 tools/make-emo.mjs 从 Twemoji 下载生成）
+   https://github.com/jdecked/twemoji
+   Copyright 2019 Twitter, Inc and other contributors
+   图形许可：CC-BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+   用了其中 22 个图形；除了去掉 svg 标签上的 xmlns 属性，没有改动。

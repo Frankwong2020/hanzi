@@ -5,21 +5,22 @@
 //   否则已经装到平板/手机上的旧版本不会更新。
 
 /* @@SHELL-BEGIN 由 tools/make-sw.mjs 生成，勿手改 */
-const VERSION = 'c7cfa02c4e7a';
+const VERSION = '0025a9b6393d';
 const SHELL = {
-  "index.html": "sha256-8cIBtOo8WF1d34ragk4PxH2m6+KVPCOLKvhkHZ0mCYA=",
+  "index.html": "sha256-PtETugdJyRdUFFyOsmtgRMGaqEU511AuooLZ3QZHxZI=",
   "manifest.webmanifest": "sha256-10K2gaM2iDJdh/FDbwALwDIKqyBw1JhDIxe8kFoN9Rw=",
   "css/park.css": "sha256-dFaIPl81D+ep/h9/vIwemz8nvg0vJ3wYjrcsKQSF/Wg=",
-  "css/style.css": "sha256-UHggjm9fPk52vtgCJg4UuNI2Q6t31ams6zCC8wsauJ8=",
+  "css/style.css": "sha256-SVp/VjK4LBFqiQ5Nz5ZDG15jBqrpasZqSoESswv22lM=",
   "js/app.js": "sha256-9dsEA25io4uXyOh78Pwhi1xeeKESxR66PR+7idB9XF8=",
-  "js/audio-manifest.js": "sha256-7uSMDi2g4PX8Zo+gBAbchI9gDtOrgK18xxyZIDUYtfo=",
+  "js/audio-manifest.js": "sha256-Y5dHFtS17wmtLD1zMFQcRAbifOSi0FRno5vktr8PpUA=",
   "js/challenge.js": "sha256-bgUKgW+ShQif9hW0Gsx6ogdCvXkaoFy2TGgkYEootBY=",
   "js/core.js": "sha256-89qI1WsJ0tIAbo7nF7zjYREKpyrgH8q44CvdAdNGLRk=",
   "js/data.js": "sha256-6s+EIDiBWyhY3ZBxlNvNGW4ZHGQObjtzr25DoW/sFIw=",
-  "js/english-data.js": "sha256-QHUlEPumr/T5v2JKX3bEibgl1IVGbMnxsiebuxZvwhk=",
-  "js/english-phonics-data.js": "sha256-meDTIJCWjjgwuGooB1Az9dyFn07thyS9siAthWJKr+o=",
-  "js/english-phonics.js": "sha256-M68Eu+80PRWULcMvHsXrlZA/1WJaiwcXsMs5SVAkj+w=",
-  "js/english.js": "sha256-soljLEVmceRlKO1bRgj6+OiWRliY0Ytc9na2xsjV/Ls=",
+  "js/emo.js": "sha256-XPatVUHiYvLnzqcCSGc+07Hfxl+S2iljAZnrxIwWgi4=",
+  "js/english-data.js": "sha256-evU1XIIU8dZx4ittr0v880JH4Uwy0ss2WxrrQhpIh40=",
+  "js/english-phonics-data.js": "sha256-lOZT8TSJRdpwy5FbZWXQN939/PuREhIl/GO8rNUxn1Q=",
+  "js/english-phonics.js": "sha256-4i9UgP1AQl2i6+IC23Qptn5GJ9uDJgRMwaGg6bJWQPk=",
+  "js/english.js": "sha256-Ohh7Ich9HCHjGx6G1fioEgaK8hD7qnKC9MmOULxRUN0=",
   "js/games.js": "sha256-1yq2DqgbvzzaLAXtBIystYU5WqmmZcKkecELgV/m4fE=",
   "js/log.js": "sha256-cVPjSYt0YYKfbhAvZwGYmW382M3jOL+HTisXuLyfdnE=",
   "js/math-gen.js": "sha256-d3dxD9/7xUPU78E1lLBTR9akZ6QuxSN0utX+qkxDSDA=",

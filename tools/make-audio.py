@@ -42,6 +42,16 @@ TRIM_TAG = f"trim{TAIL_SILENCE}" if FFMPEG else "raw"  # 进哈希：裁剪方�
 #         2026-12-31 量过元音：写 live 和 five、my 一档，写 liv 和 give、lived 一档。
 # 同一批查过没问题的：read 单念是 /riːd/，does 是 /dʌz/。
 SPEAK_AS = {"live": "liv"}
+# 个别英语词换一个声音。EN_VOICE（Jenny）单念 v 开头的词时，开头的 v 很轻，听着像 b 或 th。
+#   2026-12-31 对照：同一个词用五个声音各合成一遍，同一套机器听写（把原词和容易听错的词都写进提示，两种顺序各听一次）。
+#   very、vase、van、vet 这四个，Jenny 都被听成 berry、base、than、bet；Aria、Ana、Michelle、Guy 都对（只有 van 有的对一半）。
+#   句子里只有 Van 打头的 “Van ends with N.” 被听成 Dan，一起换。violin、“V is for van.” 这几条 Jenny 念得没问题，不换。
+#   备用的声音选 Aria：裁掉结尾空白以后这五条它最干净（Michelle 的 vet 裁完会被听成 vets）。
+#   不整体换声音：别的声音也有自己念不清的（Michelle 的 I've 被听成 eyes），而且 Jenny 的九百多条已经逐条查过。
+#   别的存疑词（cot、chick、hole、rid）换哪个声音都一样被听错，是机器听写分不清，不是录音的毛病；did、hid 各个声音都只对一半，也没有换的依据。
+# 声音进哈希，换了会重新合成、旧文件自动清掉。
+EN_VOICE_ALT = "en-US-AriaNeural"
+VOICE_AS = {t: EN_VOICE_ALT for t in ("very", "vase", "van", "vet", "Van ends with N.")}
 
 
 def list_texts() -> list[str]:
@@ -57,7 +67,7 @@ def list_texts() -> list[str]:
 
 def voice_for(text: str) -> tuple[str, str]:
     """这段文本用哪个声音、什么语速。和 js/core.js 里 isEnglish 的判断一致：不含汉字就是英语。"""
-    return (VOICE, RATE) if HAS_HANZI.search(text) else (EN_VOICE, EN_RATE)
+    return (VOICE, RATE) if HAS_HANZI.search(text) else (VOICE_AS.get(text, EN_VOICE), EN_RATE)
 
 
 def file_id(text: str) -> str:
@@ -118,9 +128,9 @@ async def main() -> int:
     AUDIO_DIR.mkdir(exist_ok=True)
     ids = {t: file_id(t) for t in texts}
     todo = [t for t in texts if force or not (AUDIO_DIR / f"{ids[t]}.mp3").exists()]
-    en = sum(1 for t in texts if voice_for(t)[0] == EN_VOICE)
+    en = sum(1 for t in texts if voice_for(t)[0] != VOICE)
     print(f"文本 {len(texts)} 条（其中英语 {en} 条），需要合成 {len(todo)} 条"
-          f"（中文 {VOICE} {RATE}，英语 {EN_VOICE} {EN_RATE}）")
+          f"（中文 {VOICE} {RATE}，英语 {EN_VOICE} {EN_RATE}，其中 {len(VOICE_AS)} 条用 {EN_VOICE_ALT}）")
 
     sem = asyncio.Semaphore(CONCURRENCY)
     results = await asyncio.gather(*(synth(t, AUDIO_DIR / f"{ids[t]}.mp3", sem) for t in todo))
@@ -130,7 +140,7 @@ async def main() -> int:
     manifest = {t: ids[t] for t in texts if (AUDIO_DIR / f"{ids[t]}.mp3").exists()}
     MANIFEST.write_text(
         "// 由 tools/make-audio.py 生成，勿手改。朗读文本 → audio/ 下的录音文件名。\n"
-        f"// 声音: {VOICE} {RATE}；英语: {EN_VOICE} {EN_RATE}\n"
+        f"// 声音: {VOICE} {RATE}；英语: {EN_VOICE} {EN_RATE}（{'、'.join(VOICE_AS)} 用 {EN_VOICE_ALT}）\n"
         "window.HANZI_AUDIO = " + json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + ";\n",
         encoding="utf-8",
     )
