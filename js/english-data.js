@@ -7,17 +7,19 @@
 window.PARK_EN = {
   // [大写字母, 代表词, 图]。X 没有常见的 X 开头的词，用 box（读作 “Box ends with X.”）
   letters: [
-    ['A', 'apple', '🍎'], ['B', 'ball', '⚽'], ['C', 'cat', '🐱'], ['D', 'dog', '🐶'], ['E', 'egg', '🥚'],
+    ['A', 'apple', '🍎'], ['B', 'ball', '⚽'], ['C', 'cat', '🐱'], ['D', 'dog', '🐶'], ['E', 'ear', '👂'],
     ['F', 'fish', '🐟'], ['G', 'grapes', '🍇'], ['H', 'hat', '🎩'], ['I', 'ice cream', '🍦'], ['J', 'juice', '🧃'],
     ['K', 'key', '🔑'], ['L', 'lion', '🦁'], ['M', 'moon', '🌙'], ['N', 'nose', '👃'], ['O', 'octopus', '🐙'],
     ['P', 'pig', '🐷'], ['Q', 'queen', '👸'], ['R', 'rabbit', '🐰'], ['S', 'sun', '☀️'], ['T', 'tiger', '🐯'],
     ['U', 'umbrella', '☂️'], ['V', 'violin', '🎻'], ['W', 'whale', '🐳'], ['X', 'box', '📦'], ['Y', 'yo-yo', '🪀'], ['Z', 'zebra', '🦓']
   ],
   // “第一个字母”只听不看：这些字母开头的音分不出来（cat 的 C/K，giraffe 的 G/J，city 的 C/S），不能同时当选项；
-  // queen 的图孩子可能叫成 princess（P）；egg 有的地方读得像字母 A 开头
-  FIRST_AVOID: { C: 'KQS', K: 'CQ', Q: 'CKP', P: 'Q', G: 'J', J: 'G', S: 'C', E: 'A', A: 'E' },
-  // “听名字找字母”：名字听起来像的字母不同时当选项（B、D、P、T…… 都是“某 + ee”；A、J、K；M、N；F、S、X；I、Y；Q、U；G、J）
-  HEAR_ALIKE: ['BCDEGPTVZ', 'AJK', 'MN', 'FSX', 'IY', 'QU', 'GJ'],
+  // queen 的图孩子可能叫成 princess（P）；apple 开头的音和短 e 很像（A/E）；
+  // E 用 ear 不用 egg：egg 开头是 “eh”，听起来像字母 A 的名字。ear 开头就念 “E”，但它又像 year（Y），学过拼读的孩子还会把开头的音当成短 i（I）；看到耳朵想到 hear（H）
+  FIRST_AVOID: { C: 'KQS', K: 'CQ', Q: 'CKP', P: 'Q', G: 'J', J: 'G', S: 'C', E: 'AIYH', A: 'E', I: 'E', Y: 'E', H: 'E' },
+  // “听名字找字母”：名字听起来像的字母不同时当选项（B、D、P、T…… 都是“某 + ee”；A、J、K；M、N；F、S、X；I、Y；Q、U；G、J）。
+  // A、E 也分开：家里实际听的时候把 E 听成过 A
+  HEAR_ALIKE: ['BCDEGPTVZ', 'AJK', 'AE', 'MN', 'FSX', 'IY', 'QU', 'GJ'],
   // “大写和小写”：有的字体里大写 I 和小写 l 长得一样
   CASE_AVOID: { I: 'L', L: 'I' },
 

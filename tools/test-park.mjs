@@ -529,7 +529,9 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
             q.options.forEach(o => assert.equal(o.html, o.key.toLowerCase()));
           }
           if (kind === 'abc') {
-            assert.equal(q.say, `Find the letter ${q.answer}.`);
+            // 字母单独成句：接在 letter 后面连着念的时候，E 和 A 听起来很像（用户反馈过“播的是 A，答案是 E”）
+            assert.equal(q.say, `Find the letter. ${q.answer}.`);
+            assert.ok(!(q.answer === 'E' ? others.includes('A') : q.answer === 'A' && others.includes('E')), 'A 和 E 不同时当选项');
             others.forEach(L => assert.ok(!EN.HEAR_ALIKE.some(g => g.includes(q.answer) && g.includes(L)), `${q.answer} 和 ${L} 的名字听起来像`));
           }
           if (['hear', 'read', 'word', 'spell'].includes(kind)) {

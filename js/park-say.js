@@ -22,8 +22,9 @@
     /** 听数找数字：“哪个是七？” */
     hear: n => `哪个是${numZh(n)}？`,
     shape: name => `哪个是${name}？`,
-    /** 认字母：“Find the letter B.”——带上 the letter，免得单个字母被读错。 */
-    letterFind: L => `Find the letter ${L}.`,
+    /** 认字母：“Find the letter. B.”——字母单独成句。连着念（Find the letter E.）的时候字母又轻又短，
+     *  还和 letter 末尾的 r 连在一起，E 听起来像 A；停一下再念，字母最响、最清楚。 */
+    letterFind: L => `Find the letter. ${L}.`,
     /** “B is for ball.”；X 没有常见的 X 开头的词，用 box：“Box ends with X.” */
     letterWord: (L, word) => (L === 'X' ? `${word[0].toUpperCase()}${word.slice(1)} ends with X.` : `${L} is for ${word}.`),
 

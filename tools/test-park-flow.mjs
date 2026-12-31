@@ -373,7 +373,7 @@ async function main() {
     await page.go('#/en/e-abc1');
     heard = [];
     r = await playRound(page, () => 'right', async (cur, i) => { await sleep(90); heard.push(await page.played()); if (i === 0) await page.shot('10-en-letter-ipad'); });
-    expect(heard.every((pl, i) => pl.includes(`Find the letter ${r.seen[i].answer}.`)), '认字母：每题用英语念 Find the letter X.', heard.slice(0, 2));
+    expect(heard.every((pl, i) => pl.includes(`Find the letter. ${r.seen[i].answer}.`)), '认字母：每题用英语念 Find the letter. X.（字母单独成句）', heard.slice(0, 2));
     expect(heard[0][0] === SAY.enLetter, '第一题先用中文讲玩法', heard[0]);
     await sleep(80);
     const praise = await page.eval('PARK_SAY.fixed.enPraise');
