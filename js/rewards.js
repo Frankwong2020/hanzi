@@ -269,7 +269,7 @@
       const w = WORLDS[meta.worlds];
       meta.worlds++;
       dirty = true;
-      if (!quiet) toast(w.icon, `新世界开启：${w.name}`, '回到首页看看有哪些新的小岛吧', S.newWorld);
+      if (!quiet) toast(w.icon, `新世界开启：${w.name}`, '回到汉字园看看有哪些新的小岛吧', S.newWorld);
     }
     if (dirty) save();
   }

@@ -156,7 +156,7 @@
         <div class="row">
           <button class="btn" data-rule>🔊 听规则</button>
           <button class="btn primary" data-start>开始！</button>
-          <a class="btn" href="#/">回首页</a>
+          <a class="btn" href="#/hanzi">回汉字园</a>
         </div>
       </div>`;
     speak(rule);
@@ -256,7 +256,7 @@
         icon: record ? '🚀' : '⏱️',
         title: record ? '新纪录！' : '时间到！',
         detail: `答对了 <b>${score}</b> 题，最高纪录 <b>${HZR.best()}</b> 题`,
-        replay: true, backHash: '#/', backLabel: '回首页'
+        replay: true, backHash: '#/hanzi', backLabel: '回汉字园'
       });
       root.querySelector('[data-replay]').addEventListener('click', rerender);
     }

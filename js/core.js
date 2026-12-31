@@ -295,11 +295,24 @@
     if (!synth) return [];
     return synth.getVoices().filter(v => voiceScore(v) > 1).sort((a, b) => voiceScore(b) - voiceScore(a));
   }
+  // 英语园的词句没有录音时（清单缺了、文件没下载到）用的英语声音。平时都是放录音，这只是兜底
+  let enVoice = null;
+  function enScore(v) {
+    if (!/^en[-_]US$/i.test(v.lang)) return /^en/i.test(v.lang) ? 1 : 0;
+    if (/jenny|aria|ana\b/i.test(v.name)) return 100;
+    if (isNatural(v)) return 90;
+    if (/google/i.test(v.name)) return 70;
+    if (/samantha/i.test(v.name)) return 60;
+    return 40;
+  }
+  /** 不含汉字的文本就是英语（英语园的字母、单词、句子）。 */
+  const isEnglish = text => !/[\u3400-\u9fff]/.test(text);
   function pickVoice() {
     if (!synth) return;
     const all = synth.getVoices();
     voice = all.find(v => v.name === voicePref.name && voiceScore(v) > 0) ||
       all.filter(v => voiceScore(v) > 0).sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+    enVoice = all.filter(v => enScore(v) > 0).sort((a, b) => enScore(b) - enScore(a))[0] || null;
   }
   // 自然语音本身有抑扬顿挫，放慢太多反而拖沓；老式合成音慢一点更清楚
   const currentRate = () => voicePref.rate || (voice && isNatural(voice) ? 0.9 : 0.85);
@@ -348,7 +361,8 @@
       // 最后一段播完到 onDone 之间的这一小段空档也算“正在说话”，免得提示条趁机插话又被下一题截断
       if (i >= list.length) { later(() => { if (gen === speakGen) seqBusy = false; done(); }, 300); return; }
       const text = list[i];
-      const file = useClips() && Object.prototype.hasOwnProperty.call(AUDIO, text) ? AUDIO[text] : '';
+      // 家长指定的浏览器声音是中文的，念不了英语：英语文本只要有录音就放录音
+      const file = (useClips() || (hasClips && isEnglish(text))) && Object.prototype.hasOwnProperty.call(AUDIO, text) ? AUDIO[text] : '';
       if (file) playClip(file, text, gen, () => next(i + 1));
       else synthPart(text, gen, () => next(i + 1));
     };
@@ -398,8 +412,10 @@
     if (!synth) { then(); return; }
     try {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-CN';
-      if (voice) u.voice = voice;
+      const en = isEnglish(text);
+      u.lang = en ? 'en-US' : 'zh-CN';
+      // 英语不能用中文声音念；没有英语声音时只设语言，让浏览器自己挑
+      if (en) { if (enVoice) u.voice = enVoice; } else if (voice) u.voice = voice;
       u.rate = currentRate();
       u.onend = u.onerror = () => { if (gen === speakGen) then(); };
       currentUtterance = u; // 保留引用：有的浏览器会回收未引用的朗读对象，导致 onend 不触发
@@ -454,8 +470,12 @@
     silence = 'data:audio/wav;base64,' + btoa(String.fromCharCode.apply(null, new Uint8Array(v.buffer)));
     return silence;
   }
+  let touched = false; // 这次打开页面后，有没有过一次算数的用户操作（之后不靠点击的朗读才放得出来）
   function unlock(ev) {
-    if (ev.type !== 'pointerdown') UNLOCK_EVENTS.forEach(t => document.removeEventListener(t, unlock, true));
+    if (ev.type !== 'pointerdown') {
+      touched = true;
+      UNLOCK_EVENTS.forEach(t => document.removeEventListener(t, unlock, true));
+    }
     try {
       if (synth && !synth.speaking && !synth.pending) synth.speak(new SpeechSynthesisUtterance(''));
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -543,7 +563,7 @@
     getStars, earn, countStars, maxStars, mustWrite, resetProgress, hasCrown, hasGold, earnCrown,
     store, distractors, blankWord, clueWord, blankOf,
     answer, info, dueChars, locate, today, speakIdle, setVoice, voiceInfo,
-    speak, speakChar, stopSpeak, hasSpeech: !!synth || hasClips,
+    speak, speakChar, stopSpeak, touched: () => touched, hasSpeech: !!synth || hasClips,
     sfx, celebrate, shuffle, later, clearTimers, starsHtml
   };
 })();

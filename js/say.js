@@ -66,10 +66,10 @@ window.HANZI_SAY = {
     // 其它
     badge: '你得到了一枚新徽章！',
     levelUp: '升级啦！',
-    newWorld: '新世界开启啦！回到首页看看有哪些新的小岛吧。',
+    newWorld: '新世界开启啦！回到汉字园看看有哪些新的小岛吧。',
     taskDone: '今天的任务完成啦，去休息一下眼睛吧。',
     rest: '眼睛累了，休息一下。看看窗外远一点的地方。',
-    who: '谁来学汉字呀？点一点自己的头像。'
+    who: '谁来学习呀？点一点自己的头像。'
   },
 
   /** 列出全部要录音的文本（去重）。themes = HANZI_THEMES，tips = HANZI_TIPS，reads = HANZI_READS。 */

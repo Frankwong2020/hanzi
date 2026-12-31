@@ -1,4 +1,5 @@
-// 页面与路由：首页 → 主题 → 学字卡（认、看笔顺、描红、默写）/ 游戏。
+// 页面与路由：大门（js/park.js）→ 汉字园首页 → 主题 → 学字卡（认、看笔顺、描红、默写）/ 游戏；
+// 数学园、英语园、十万个为什么的页面在各自的文件里，这里只负责把地址分过去。
 (function () {
   'use strict';
   const THEMES = window.HANZI_THEMES;
@@ -21,7 +22,7 @@
   // 名字、声音名称等来自用户输入或系统的文字，插进页面前一律转义
   const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
-  /** 顶栏。left（可选）放在左上角，代替返回按钮（首页用来显示当前是哪个小朋友）。 */
+  /** 顶栏。left（可选）放在左上角，代替返回按钮（大门用来显示当前是哪个小朋友）。 */
   function topbar(title, backHash, right, left) {
     return `
       <header class="topbar">
@@ -30,6 +31,7 @@
         <span class="topbar-right">${right || ''}</span>
       </header>`;
   }
+  window.HZUI = { topbar, esc }; // 新园的页面也用同一个顶栏
 
   function themeCard(t, locked) {
     const got = HZ.countStars(t.chars);
@@ -80,7 +82,7 @@
       </section>`;
   }
 
-  // ---------- 首页 ----------
+  // ---------- 汉字园首页 ----------
   function home() {
     const total = HZ.countStars(ALL);
     const lv = HZR.level();
@@ -90,11 +92,9 @@
     const tasks = HZR.dayTasks();
     const rd = window.HZReading.status();
     const sprout = HZR.settings().tier === 'sprout';
-    const me = HZP.current();
     const step = (ok, text) => `<span class="step${ok ? ' ok' : ''}">${ok ? '✅' : '⬜'} ${text}</span>`;
     app.innerHTML = `
-      ${topbar('汉字乐园', null, `<span class="total">★ ${total}</span>`,
-        `<a class="who-chip" href="#/who" title="换一个小朋友"><span>${me.avatar}</span><b>${esc(me.name)}</b></a>`)}
+      ${topbar('汉字园', '#/', `<span class="total">★ ${total}</span>`)}
       <main class="home">
         <section class="level-card">
           <div class="level-icon">${lv.cur.icon}</div>
@@ -109,7 +109,7 @@
           <b>${tasks.all ? '🎉 今日任务完成' : '📋 今日任务'}</b>
           ${step(tasks.review, `复习老朋友${rv.quota && !tasks.review ? ` ${rv.quota - rv.left}/${rv.quota}` : ''}`)}
           ${step(tasks.fresh >= tasks.target, `认识新字 ${Math.min(tasks.fresh, tasks.target)}/${tasks.target}`)}
-          ${step(tasks.game, '玩一个游戏')}
+          ${step(tasks.game, '玩一个游戏（哪个园都算）')}
         </section>
         ${rv.left ? `
           <a class="review-btn" href="#/review">
@@ -139,7 +139,7 @@
     const enoughPics = picCount(theme) >= MIN_PICS; // 配图太少的主题不出看图类玩法
     const someReadOnly = theme.chars.some(x => !HZ.mustWrite(x.c));
     app.innerHTML = `
-      ${topbar(`${theme.icon} ${theme.name}`, '#/')}
+      ${topbar(`${theme.icon} ${theme.name}`, '#/hanzi')}
       <main class="theme" style="--c:${theme.color}">
         <p class="hint">星星：认一认、写一写、玩一玩。${someReadOnly ? '笔画多的字只要会认，写字是小一号的挑战星。' : ''}不看提示默写出来，还能拿到皇冠 👑</p>
         <div class="char-grid">
@@ -374,11 +374,11 @@
     });
   }
 
-  /** 今日复习：做当前这一批（今天的量做完了就回首页）。 */
+  /** 今日复习：做当前这一批（今天的量做完了就回汉字园）。 */
   function reviewPage() {
     const chars = HZ.dueChars().slice(0, HZR.review().size);
-    if (!chars.length) return home();
-    app.innerHTML = `${topbar('📚 今日复习', '#/')}<main id="stage"></main>`;
+    if (!chars.length) { location.replace('#/hanzi'); return; }
+    app.innerHTML = `${topbar('📚 今日复习', '#/hanzi')}<main id="stage"></main>`;
     window.HZReview.reviewGame(document.getElementById('stage'), {
       chars, pool: ALL.filter(x => HZ.isOpen(x) && (HZ.getStars(x.c)[0] || HZ.info(x.c).seen > 0)),
       askParent, rerender: () => { HZ.clearTimers(); HZ.stopSpeak(); window.scrollTo(0, 0); reviewPage(); }
@@ -387,8 +387,8 @@
 
   /** 我会读了：自己读词和短句，选对画面。 */
   function readsPage() {
-    if (!window.HZReading.status().open) return home();
-    app.innerHTML = `${topbar('📖 我会读了', '#/')}<main id="stage"></main>`;
+    if (!window.HZReading.status().open) { location.replace('#/hanzi'); return; }
+    app.innerHTML = `${topbar('📖 我会读了', '#/hanzi')}<main id="stage"></main>`;
     window.HZReading.readingGame(document.getElementById('stage'), {
       rerender: () => { HZ.clearTimers(); HZ.stopSpeak(); window.scrollTo(0, 0); readsPage(); }
     });
@@ -446,7 +446,7 @@
   }
 
   function timedPage() {
-    app.innerHTML = `${topbar('⏱️ 限时挑战', '#/')}<main id="stage"></main>`;
+    app.innerHTML = `${topbar('⏱️ 限时挑战', '#/hanzi')}<main id="stage"></main>`;
     const rerender = () => { HZ.clearTimers(); HZ.stopSpeak(); timedPage(); };
     window.HZChallenge.timedGame(document.getElementById('stage'), rerender);
   }
@@ -454,7 +454,7 @@
   function badgesPage() {
     const list = HZR.badges();
     app.innerHTML = `
-      ${topbar('🏅 我的徽章', '#/', `${list.filter(b => b.got).length} / ${list.length}`)}
+      ${topbar('🏅 我的徽章', '#/hanzi', `${list.filter(b => b.got).length} / ${list.length}`)}
       <main>
         <p class="hint">完成下面的小目标，就能点亮徽章</p>
         <div class="badge-grid">
@@ -473,9 +473,9 @@
     const cur = HZP.current();
     const list = HZP.list();
     app.innerHTML = `
-      ${topbar('汉字乐园', HZP.needPick() ? null : '#/')}
+      ${topbar(window.PARK_SAY.NAME, HZP.needPick() ? null : '#/')}
       <main class="who">
-        <h2>谁来学汉字呀？</h2>
+        <h2>谁来学习呀？</h2>
         <div class="who-grid">
           ${list.map(p => { const s = HZP.summary(p.id); return `
             <button class="who-card${p.id === cur.id ? ' current' : ''}" data-id="${p.id}">
@@ -494,9 +494,9 @@
   // ---------- 家长专区 ----------
   let parentOk = false; // 本次打开页面期间已通过验证
 
-  /** 简单的家长验证（一道乘法题）：防止孩子误入，不是安全措施。 */
+  /** 简单的家长验证（一道乘法题）：防止孩子误入，不是安全措施。用两位数乘一位数：数学园里会教到九九乘法表。 */
   function askParent() {
-    const a = 6 + Math.floor(Math.random() * 4);
+    const a = 12 + Math.floor(Math.random() * 8);
     const b = 6 + Math.floor(Math.random() * 4);
     const ans = window.prompt(`家长验证：${a} × ${b} = ?`);
     if (ans === null) return false;
@@ -511,7 +511,7 @@
     const rv = HZR.review();
     const first = window.HZReading.firstTime();
     const rate = (r, none) => (r.all ? `<b>${Math.round(r.ok / r.all * 100)}%</b>（${r.ok} / ${r.all}）` : none);
-    const places = { review: '今日复习', game: '小游戏', boss: '守关挑战', timed: '限时挑战', read: '我会读了' };
+    const places = { review: '今日复习', game: '小游戏', boss: '守关挑战', timed: '限时挑战', read: '我会读了', math: '数学园', en: '英语园', why: '十万个为什么' };
     const exits = Object.keys(places).filter(w => s.exits[w]).sort((a, b) => s.exits[b] - s.exits[a])
       .map(w => `${places[w]} ${s.exits[w]} 次`).join('，');
     const rows = [
@@ -585,9 +585,10 @@
           </div>
         </section>
         <section class="panel">
-          <h2>学习效果（最近 30 天）</h2>
+          <h2>汉字园的学习效果（最近 30 天）</h2>
           ${effectHtml()}
         </section>
+        ${window.HZPark.parentHtml()}
         <section class="panel">
           <h2>最容易错的字</h2>
           ${hard.length ? `<table class="hard">
@@ -678,12 +679,13 @@
       const r = HZP.add(document.getElementById('acc-new').value, app.querySelector('.acc-add .acc-avatar').value);
       if (!r.ok) return accMsg(r.error);
       parentPage();
-      accMsg(`已添加「${r.profile.name}」。回到首页点左上角的头像就能换人。`);
+      accMsg(`已添加「${r.profile.name}」。回到大门点左上角的头像就能换人。`);
     });
 
     document.getElementById('set-tier').addEventListener('change', e => HZR.setSetting('tier', e.target.value));
     document.getElementById('set-rest').addEventListener('change', e => HZR.setSetting('rest', Number(e.target.value)));
     document.getElementById('unlock').addEventListener('click', () => { HZR.setUnlockAll(!HZR.unlockAll()); parentPage(); });
+    window.HZPark.bindParent(parentPage);
     const demo = THEMES[1].chars[2]; // 山
     const sample = () => HZ.speak([SAY.phrase(demo), (TIPS[demo.c] || {}).tip, S.praise[0], S.bossWin]);
     const applyVoice = () => {
@@ -697,6 +699,7 @@
       if (window.confirm(`确定要清空「${me.name}」的所有星星和学习记录吗？这个操作不能撤销。`)) {
         HZ.resetProgress();
         HZR.reset();
+        window.HZPark.reset();
         parentPage();
       }
     });
@@ -726,6 +729,7 @@
   // 备份文件里用不带账户后缀的键名：导出的是当前小朋友，导入也只覆盖当前小朋友
   const BACKUP_KEYS = HZP.DATA_KEYS;
   const LOG_KEY = 'hanzi-log-v1';
+  const PARK_KEY = window.HZPark.KEY; // 数学园等三个新园的记录；旧版本导出的文件里没有
 
   function exportProgress() {
     try {
@@ -734,7 +738,7 @@
       const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `汉字乐园进度-${HZP.current().name.replace(/[\\/:*?"<>|]/g, '_')}-${HZ.today()}.json`;
+      a.download = `学习乐园进度-${HZP.current().name.replace(/[\\/:*?"<>|]/g, '_')}-${HZ.today()}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000); // iPad / iPhone 下载前会先弹确认，留够时间
     } catch (e) {
@@ -751,17 +755,22 @@
         const data = JSON.parse(reader.result);
         const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
         if (isObj(data) && data[LOG_KEY] === undefined) data[LOG_KEY] = {}; // 旧版本导出的文件没有作答记录
-        if (!isObj(data) || data.app !== 'hanzi-leyuan' || !BACKUP_KEYS.every(k => isObj(data[k]))) {
-          throw new Error('这不是汉字乐园导出的进度文件');
+        // 旧版本导出的文件没有新园的记录：那就只导入汉字的部分，新园现有的记录原样留着，不清空
+        const hasPark = isObj(data) && data[PARK_KEY] !== undefined;
+        const keys = BACKUP_KEYS.filter(k => k !== PARK_KEY || hasPark);
+        if (!isObj(data) || data.app !== 'hanzi-leyuan' || !keys.every(k => isObj(data[k]))) {
+          throw new Error('这不是学习乐园（汉字乐园）导出的进度文件');
         }
-        if (!window.confirm(`导入会覆盖「${HZP.current().name}」现在的学习记录，确定吗？`)) return;
+        const name = HZP.current().name;
+        if (!window.confirm(hasPark ? `导入会覆盖「${name}」现在的学习记录，确定吗？`
+          : `这是旧版本导出的文件，只有汉字的记录。导入会覆盖「${name}」现在的汉字学习记录；数学园、英语园、十万个为什么的记录保持不变。确定吗？`)) return;
         // 写到一半存不下时要全部退回，不能留下一半新、一半旧的存档
-        const old = BACKUP_KEYS.map(k => localStorage.getItem(HZP.key(k)));
+        const old = keys.map(k => localStorage.getItem(HZP.key(k)));
         try {
-          BACKUP_KEYS.forEach(k => localStorage.setItem(HZP.key(k), JSON.stringify(data[k])));
+          keys.forEach(k => localStorage.setItem(HZP.key(k), JSON.stringify(data[k])));
         } catch (e) {
-          BACKUP_KEYS.forEach(k => localStorage.removeItem(HZP.key(k))); // 先腾出地方，再写回原来的
-          BACKUP_KEYS.forEach((k, i) => { if (old[i] !== null) localStorage.setItem(HZP.key(k), old[i]); });
+          keys.forEach(k => localStorage.removeItem(HZP.key(k))); // 先腾出地方，再写回原来的
+          keys.forEach((k, i) => { if (old[i] !== null) localStorage.setItem(HZP.key(k), old[i]); });
           throw e;
         }
         location.reload(); // 各模块启动时会重新读取并逐字段校验
@@ -782,7 +791,7 @@
     lastActive = now;
   }, true);
 
-  /** 只在回到首页/主题页时检查，不打断正在进行的游戏或写字。 */
+  /** 只在回到大门、各园首页、主题页时检查，不打断正在进行的游戏或写字。 */
   function maybeRest() {
     const minutes = HZR.settings().rest;
     if (!minutes || Date.now() - restStart < minutes * 60000 || document.querySelector('.rest')) return;
@@ -807,6 +816,7 @@
 
   // ---------- 路由 ----------
   function route() {
+    window.HZQuiz.leave(); // 新园最后一题答完、结算页还没出来就切走：把今日任务补记上
     window.HZL.leave(); // 一局没做完就切走：记下在哪里退出的
     HZ.clearTimers();
     HZ.stopSpeak();
@@ -817,16 +827,23 @@
     try {
       parts = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/');
     } catch (e) {
-      console.warn('地址无法解析，回到首页', e);
+      console.warn('地址无法解析，回到大门', e);
     }
     const page = parts[0];
     // 家里有几个小朋友时，每次打开先选“谁来学”（家长专区不拦，方便先去加人）
     if (HZP.needPick() && page !== 'who' && page !== 'parent') { location.replace('#/who'); return; }
     if (page === 'who') return whoPage();
+    // 新园的地址先分出去：下面是按地址第二段找汉字主题的，不能让新园的关卡名撞上主题名
+    const park = { __proto__: null, math: window.HZMath, en: window.HZEn, why: window.HZWhy }[page];
+    if (park) {
+      if (park.page(app, parts.slice(1))) maybeRest(); // 只在科目首页提醒休息，答题中不打断
+      return;
+    }
+    if (page === 'hanzi') { home(); return maybeRest(); }
     const theme = findTheme(parts[1]);
     if (theme && !HZR.worldUnlocked(theme.world || 0)) {
-      // 没解锁的世界进不去。把地址也改回首页，否则之后点同一个卡片不会触发跳转
-      location.replace('#/');
+      // 没解锁的世界进不去。把地址也改回汉字园，否则之后点同一个卡片不会触发跳转
+      location.replace('#/hanzi');
       return;
     }
     if (page === 'theme' && theme) { themePage(theme); return maybeRest(); }
@@ -843,14 +860,17 @@
     if (page === 'boss' && theme) return gamePage(theme, 'boss');
     if (page === 'review') return reviewPage();
     if (page === 'reads') return readsPage();
-    if (page === 'timed' && HZR.settings().tier !== 'sprout') return timedPage();
+    if (page === 'timed') {
+      if (HZR.settings().tier === 'sprout') { location.replace('#/hanzi'); return; } // 萌芽档没有限时挑战
+      return timedPage();
+    }
     if (page === 'badges') return badgesPage();
     if (page === 'parent') {
       if (!parentOk && !askParent()) { location.replace('#/'); return; }
       parentOk = true;
       return parentPage();
     }
-    home();
+    window.HZPark.gate(app);
     maybeRest();
   }
 

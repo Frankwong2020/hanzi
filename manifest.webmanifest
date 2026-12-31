@@ -1,7 +1,7 @@
 {
-  "name": "汉字乐园",
-  "short_name": "汉字乐园",
-  "description": "给孩子的识字、写字小游戏",
+  "name": "学习乐园",
+  "short_name": "学习乐园",
+  "description": "给孩子的识字、数学、英语和十万个为什么",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

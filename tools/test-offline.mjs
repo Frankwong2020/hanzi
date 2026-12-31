@@ -181,7 +181,7 @@ async function main() {
     expect(await page.eval(`fetch('vendor/NOTICE.txt').then(() => 'reachable', () => 'unreachable')`) === 'unreachable', '网页服务确已关闭（没缓存的文件取不到）');
     page.problems.length = 0;
     await page.go(URL0);
-    expect(await page.eval('document.title') === '汉字乐园' && await page.eval('window.HANZI_THEMES.length') > 0, '断网后重新打开：首页和字库照常加载');
+    expect(await page.eval('document.title') === '学习乐园' && await page.eval('window.HANZI_THEMES.length') > 0, '断网后重新打开：首页和字库照常加载');
     expect(await page.eval('!!navigator.serviceWorker.controller'), '断网后页面由离线脚本接管');
     expect(await page.eval('document.querySelectorAll("#app *").length') > 20, '断网后首页有内容');
     const clip = await page.eval(`window.HANZI_AUDIO['真棒！']`);
@@ -205,6 +205,13 @@ async function main() {
     await sleep(400);
     const spoken2 = await page.eval(speakTwo);
     expect(spoken2 === 'done' && await page.eval('window.__synth') === 0, '真实触摸（解锁声音）之后朗读仍正常，放的是录音', spoken2);
+    // 新加的几个园断网后也要能玩：题目出得来、问题列表出得来、英语录音取得到
+    await page.eval(`location.hash = '#/math/m-count5'`);
+    await page.until(`!!document.querySelector('.quiz .option')`, '断网后打开数学题');
+    await page.eval(`location.hash = '#/why'`);
+    await page.until(`document.querySelectorAll('.why-card').length >= 40`, '断网后打开十万个为什么');
+    const enClip = await page.eval(`fetch('audio/' + window.HANZI_AUDIO['apple'] + '.mp3').then(r => r.status, () => 0)`);
+    expect(enClip === 200, '断网后数学园、十万个为什么打得开，英语录音取得到', enClip);
     await page.until(SYNCED, '断网后清点录音', 60000);
     expect(await page.eval('HZO.state.error') === '', '断网后清点录音不报错（不需要联网）');
     expect(page.problems.length === 0, '断网使用期间控制台没有报错或警告', page.problems.slice(0, 5));

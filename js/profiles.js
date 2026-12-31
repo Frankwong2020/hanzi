@@ -134,8 +134,8 @@
     });
   }
 
-  // 进度、奖励和设置、作答记录（js/log.js）。前两个的顺序 summary 里要用
-  const DATA_KEYS = ['hanzi-progress-v1', 'hanzi-meta-v1', 'hanzi-log-v1'];
+  // 进度、奖励和设置、作答记录（js/log.js）、数学园等三个新园的记录（js/park.js）。前两个的顺序 summary 里要用，新的只能加在后面
+  const DATA_KEYS = ['hanzi-progress-v1', 'hanzi-meta-v1', 'hanzi-log-v1', 'hanzi-park-v1'];
 
   /** 删除账户和它的全部学习记录。至少保留一个账户。返回 needReload 表示删的是当前账户。 */
   function remove(id) {

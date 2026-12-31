@@ -8,10 +8,12 @@
 
 输出:  audio/<文本哈希>.mp3  和  js/audio-manifest.js（文本 → 文件名）。
 文件名由“声音+语速+文本”的哈希决定：文本没变就不会重复合成，换声音会自动全部重做。
+含汉字的文本用中文声音，不含汉字的（英语园的字母、单词、句子）用英语声音。
 """
 import asyncio
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,9 @@ AUDIO_DIR = ROOT / "audio"
 MANIFEST = ROOT / "js" / "audio-manifest.js"
 VOICE = "zh-CN-XiaoxiaoNeural"  # 晓晓：温和清晰的女声
 RATE = "-8%"                    # 比正常语速稍慢，适合孩子
+EN_VOICE = "en-US-JennyNeural"  # 英语园用：清楚的美式女声
+EN_RATE = "-12%"
+HAS_HANZI = re.compile(r"[\u3400-\u9fff]")
 CONCURRENCY = 6
 RETRIES = 4
 MIN_BYTES = 1500                # 小于这个大小多半是合成失败的空文件
@@ -44,8 +49,14 @@ def list_texts() -> list[str]:
     return texts
 
 
+def voice_for(text: str) -> tuple[str, str]:
+    """这段文本用哪个声音、什么语速。和 js/core.js 里 isEnglish 的判断一致：不含汉字就是英语。"""
+    return (VOICE, RATE) if HAS_HANZI.search(text) else (EN_VOICE, EN_RATE)
+
+
 def file_id(text: str) -> str:
-    return hashlib.sha1(f"{VOICE}|{RATE}|{TRIM_TAG}|{text}".encode("utf-8")).hexdigest()[:12]
+    voice, rate = voice_for(text)
+    return hashlib.sha1(f"{voice}|{rate}|{TRIM_TAG}|{text}".encode("utf-8")).hexdigest()[:12]
 
 
 async def trim_tail(src: Path, dest: Path) -> None:
@@ -69,7 +80,8 @@ async def synth(text: str, dest: Path, sem: asyncio.Semaphore) -> str | None:
         last = ""
         for attempt in range(1, RETRIES + 1):
             try:
-                await edge_tts.Communicate(text, VOICE, rate=RATE).save(str(tmp))
+                voice, rate = voice_for(text)
+                await edge_tts.Communicate(text, voice, rate=rate).save(str(tmp))
                 if tmp.stat().st_size < MIN_BYTES:
                     raise ValueError(f"文件过小（{tmp.stat().st_size} 字节）")
                 if FFMPEG:
@@ -100,7 +112,9 @@ async def main() -> int:
     AUDIO_DIR.mkdir(exist_ok=True)
     ids = {t: file_id(t) for t in texts}
     todo = [t for t in texts if force or not (AUDIO_DIR / f"{ids[t]}.mp3").exists()]
-    print(f"文本 {len(texts)} 条，需要合成 {len(todo)} 条（声音 {VOICE}，语速 {RATE}）")
+    en = sum(1 for t in texts if voice_for(t)[0] == EN_VOICE)
+    print(f"文本 {len(texts)} 条（其中英语 {en} 条），需要合成 {len(todo)} 条"
+          f"（中文 {VOICE} {RATE}，英语 {EN_VOICE} {EN_RATE}）")
 
     sem = asyncio.Semaphore(CONCURRENCY)
     results = await asyncio.gather(*(synth(t, AUDIO_DIR / f"{ids[t]}.mp3", sem) for t in todo))
@@ -110,7 +124,7 @@ async def main() -> int:
     manifest = {t: ids[t] for t in texts if (AUDIO_DIR / f"{ids[t]}.mp3").exists()}
     MANIFEST.write_text(
         "// 由 tools/make-audio.py 生成，勿手改。朗读文本 → audio/ 下的录音文件名。\n"
-        f"// 声音: {VOICE}  语速: {RATE}\n"
+        f"// 声音: {VOICE} {RATE}；英语: {EN_VOICE} {EN_RATE}\n"
         "window.HANZI_AUDIO = " + json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + ";\n",
         encoding="utf-8",
     )

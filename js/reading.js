@@ -82,7 +82,7 @@
       speak(S.readsDone);
       root.innerHTML = window.HZGames.resultHtml({
         icon: '📖', title: '你会自己读啦！', detail: `${list.length} 道题里，有 <b>${good}</b> 道第一次就读懂了`,
-        replay: true, replayLabel: '再读一组', backHash: '#/', backLabel: '回首页'
+        replay: true, replayLabel: '再读一组', backHash: '#/hanzi', backLabel: '回汉字园'
       });
       root.querySelector('[data-replay]').addEventListener('click', () => {
         HZL.add({ w: 'read', k: 'again' });

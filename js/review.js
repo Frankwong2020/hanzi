@@ -191,7 +191,7 @@
         title: now.done ? '今天的复习做完啦！' : `第 ${st.no} 批做完啦！`,
         detail: [score, rest].filter(Boolean).join('<br>') || '做得真好！',
         missed: [...new Set(missed)], replay: !now.done, replayLabel: '接着做',
-        backHash: '#/', backLabel: now.done ? '回首页' : '先歇一会儿'
+        backHash: '#/hanzi', backLabel: now.done ? '回汉字园' : '先歇一会儿'
       });
       const btn = root.querySelector('[data-replay]');
       if (btn) btn.addEventListener('click', opts.rerender);
