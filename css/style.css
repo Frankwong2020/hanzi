@@ -456,6 +456,12 @@ a.link { display: inline-block; }
   .learn-info { flex-direction: row; flex-wrap: wrap; justify-content: center; }
   .pic { font-size: 64px; }
   .options { grid-template-columns: repeat(2, 1fr); max-width: 360px; }
+  /* 账户表在手机上一行放不下：每个账户改成可以折行的一块 */
+  .accounts, .accounts tbody { display: block; }
+  .accounts tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .accounts tr.current { background: #fff9e3; }
+  .accounts td { display: block; border-bottom: 0; }
+  .acc-sum, .acc-acts { white-space: normal; }
   .options.six { grid-template-columns: repeat(3, 1fr); max-width: 420px; }
   .game-grid { grid-template-columns: repeat(2, 1fr); }
   .toast { white-space: normal; width: calc(100% - 32px); }
