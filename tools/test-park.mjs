@@ -2,7 +2,7 @@
 // 不开浏览器：用假的 window / localStorage / 时钟加载程序，检查
 //   · 存档读写和坏数据、星星、小岛开没开、知识卡隔几天再问、今日推荐
 //   · 数学每个关卡随机出几百道题，按题目带的 check 独立验算，选项不重复、恰好一个对
-//   · 英语和“为什么”的内容：一题不能有两个说得通的答案
+//   · 英语和“为什么”的内容：一题不能有两个说得通的答案；英语园按美国年级排的小岛、拼读的每种题型
 //   · 所有要朗读的文本都有录音，中文和英语不混在一条里
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = f => readFileSync(path.join(root, 'js', f + '.js'), 'utf8');
 const FILES = ['stroke-data', 'data', 'tips', 'reads', 'say', 'audio-manifest', 'profiles', 'schedule', 'core', 'log', 'rewards', 'games',
-  'review', 'reading', 'park-say', 'quiz', 'park', 'math-gen', 'math', 'english-data', 'english', 'why-data', 'why'];
+  'review', 'reading', 'park-say', 'quiz', 'park', 'math-gen', 'math', 'english-data', 'english-phonics-data', 'english-phonics', 'english', 'why-data', 'why'];
 const plain = v => JSON.parse(JSON.stringify(v)); // 去掉 vm 里另一套原型，方便比较
 const N = 300; // 每个关卡随机出多少道题来查
 
@@ -66,7 +66,18 @@ test('存档里的坏数据读进来不崩，也不带进程序', () => {
   assert.deepEqual(r.days['2026-12-26'].why, { n: 0, ok: 0, all: 0 });
   assert.deepEqual(r.last, { math: '', en: '2026-12-01', why: '' });
   assert.equal(r.open, false);
+  assert.deepEqual(r.level, {});
+  assert.deepEqual(plain(base.HZPark._read({ level: { en: 'g1', math: 7, why: '<b>', other: 'k' } })).level, { en: 'g1' }, '年级只收像样的值');
   for (const bad of [null, 7, 'x', [], [1, 2]]) assert.deepEqual(plain(base.HZPark._read(bad)).math, { skills: {}, keys: {} });
+  // 钥匙只收岛的编号。别的键名（手改过的备份里什么都可能有）不能带进来：旧存档挪钥匙时拿 constructor 去查表会查到一个函数，程序打不开
+  const odd = JSON.parse('{ "en": { "keys": { "constructor": true, "toString": true, "__proto__": true, "x": true, "-1": true, "2.5": true, "2": true } } }');
+  assert.deepEqual(plain(base.HZPark._read(odd)).en.keys, { 2: true, 3: true }, '旧存档：只有编号 2 的钥匙挪到新编号');
+  assert.deepEqual(plain(base.HZPark._read(Object.assign(odd, { v: 2 }))).en.keys, { 2: true });
+  // 整个程序带着这样的旧存档也打得开，像样的那把钥匙照常挪：旧的 3 号岛（读句子）现在是 6 号。萌芽档默认只开 2 个岛，6 号开着只能是钥匙开的
+  const oddStore = { 'hanzi-meta-v1': JSON.stringify({ settings: { tier: 'sprout' } }), [K]: JSON.stringify({ en: { keys: { constructor: true, 3: true } } }) };
+  const odd2 = open(oddStore, D);
+  assert.equal(odd2.HZPark.isOpen(odd2.HZEn.cfg, 6), true, '带着怪键名的旧存档也打得开，钥匙照常挪');
+  assert.equal(odd2.HZPark.isOpen(odd2.HZEn.cfg, 7), false);
   // 整个键是坏的也能打开；原文另存一份，不被下一次保存盖掉
   const broken = { [K]: '{{{' };
   const w = open(broken, D);
@@ -119,10 +130,11 @@ test('小岛：按年龄档位先开几个，七成关卡有星开下一个，�
   const { HZPark, HZMath, HZEn } = w;
   const opened = cfg => plain(cfg.islands.map((_, i) => HZPark.isOpen(cfg, i)));
   assert.deepEqual(opened(HZMath.cfg), [true, true, true, true, false, false], '成长档数学开 4 个岛');
-  assert.deepEqual(opened(HZEn.cfg), [true, true, true, true], '成长档英语全开');
+  const firstN = n => Array.from({ length: 16 }, (_, i) => i < n);
+  assert.deepEqual(opened(HZEn.cfg), firstN(7), '成长档英语开到 K 年级的最后一个岛');
   w.HZR.setSetting('tier', 'sprout');
   assert.deepEqual(opened(HZMath.cfg), [true, true, false, false, false, false], '萌芽档数学开 2 个岛');
-  assert.deepEqual(opened(HZEn.cfg), [true, true, false, false], '萌芽档英语开 2 个岛');
+  assert.deepEqual(opened(HZEn.cfg), firstN(2), '萌芽档英语开 Pre-K 的 2 个岛');
   // 第 2 个岛有 4 关：七成 = 3 关
   const second = HZMath.cfg.islands[1].skills;
   assert.equal(second.length, 4);
@@ -138,13 +150,117 @@ test('小岛：按年龄档位先开几个，七成关卡有星开下一个，�
   w.HZR.setSetting('tier', 'grow');
   HZPark.finishRound('en', HZEn.cfg.islands[2].skills[0].id, 2, 8);
   w.HZR.setSetting('tier', 'sprout');
-  assert.deepEqual(opened(HZEn.cfg), [true, true, true, false]);
+  assert.deepEqual(opened(HZEn.cfg), firstN(3));
   // 家长全部打开 / 恢复
   HZPark.setOpenAll(true);
   assert.ok(opened(HZMath.cfg).every(Boolean) && opened(HZEn.cfg).every(Boolean));
   assert.equal(open(store, D).HZPark.openAll(), true, '开关存进存档');
   HZPark.setOpenAll(false);
   assert.equal(HZPark.isOpen(HZMath.cfg, 5), false);
+});
+
+test('英语园按美国的年级排：Pre-K → K → 一年级 → 二年级，家长选了年级就开到那个年级', () => {
+  const store = {};
+  const w = open(store, D);
+  const { HZPark, HZEn } = w;
+  const cfg = HZEn.cfg;
+  const grades = cfg.islands.map(isl => isl.grade);
+  const ORDER = ['prek', 'k', 'g1', 'g2'];
+  assert.deepEqual(plain(cfg.levels.map(l => l.id)), ORDER);
+  assert.deepEqual(grades, grades.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)), '小岛按年级从低到高排');
+  assert.deepEqual(ORDER.map(g => grades.filter(x => x === g).length), [2, 5, 5, 4]);
+  cfg.islands.forEach(isl => assert.equal(isl.group, cfg.levels.find(l => l.id === isl.grade).name, isl.id));
+  assert.equal(new Set(cfg.islands.map(isl => isl.id)).size, 16, '小岛编号不重复');
+  // 美国课堂的顺序：先字母，再听音，再拼读；常见词（Dolch）一级一级穿插在中间
+  assert.deepEqual(plain(cfg.islands.map(isl => isl.id)), ['abc', 'words', 'sounds', 'sight', 'cvc', 'sight2', 'read',
+    'digraph', 'magic', 'sight3', 'team', 'read2', 'team2', 'change', 'sight4', 'riddle']);
+  const count = () => cfg.islands.filter((_, i) => HZPark.isOpen(cfg, i)).length;
+  assert.equal(HZPark.level('en'), '', '没选过：自动');
+  assert.equal(HZEn.level(), 'k', '成长档自动是 K 年级');
+  w.HZR.setSetting('tier', 'sprout');
+  assert.equal(HZEn.level(), 'prek', '萌芽档自动是 Pre-K');
+  for (const [id, n, start] of [['prek', 2, 'abc'], ['k', 7, 'sounds'], ['g1', 12, 'digraph'], ['g2', 16, 'team2']]) {
+    HZPark.setLevel('en', id);
+    assert.equal(HZEn.level(), id);
+    assert.equal(count(), n, `${id} 开 ${n} 个岛`);
+    assert.equal(cfg.islands[cfg.startAt()].id, start, `${id} 从「${start}」学起`);
+    assert.equal(saved(store).level.en, id);
+    // 今日一练：还没有过关记录时，正在学的题来自这个年级的第一个岛
+    const skills = new Set(HZPark.dailyQuestions(cfg).map(q => q.skill));
+    assert.ok([...skills].every(k => cfg.islands[cfg.startAt()].skills.some(x => x.id === k)), `${id}: 今日一练出了 ${[...skills]}`);
+  }
+  assert.equal(open(store, D).HZEn.level(), 'g2', '年级存进存档');
+  // 前面的年级零星过了一关：今日一练不退回去，还是从所选的年级出新题
+  HZPark.setLevel('en', 'g1');
+  HZPark.finishRound('en', 'e-abc1', 8, 8);
+  const fresh = () => [...new Set(HZPark.dailyQuestions(cfg).map(q => q.skill).filter(k => HZPark.skill('en', k).s === 0))];
+  for (let i = 0; i < 10; i++) {
+    const all = HZPark.dailyQuestions(cfg).map(q => q.skill).filter(k => k !== 'e-abc1');
+    assert.ok(all.length >= 5 && all.every(k => cfg.islands[7].skills.some(x => x.id === k)), `出了 ${all}`);
+  }
+  // 后面的岛先玩过了（旧版本里玩过“读句子”，新版本在它前面插了拼读）：今日一练回头补前面没拿过星的，不跳过去
+  HZPark.setLevel('en', '');
+  w.HZR.setSetting('tier', 'grow');
+  HZPark.finishRound('en', 'e-read1', 8, 8);
+  HZPark.finishRound('en', 'e-sight1', 7, 8);
+  assert.deepEqual(fresh().sort(), ['e-rhyme', 'e-same']);
+  HZPark.finishRound('en', 'e-rhyme', 6, 8);
+  HZPark.finishRound('en', 'e-same', 6, 8);
+  assert.deepEqual(fresh().sort(), ['e-first', 'e-last']);
+  // 所选年级往后的关卡都拿过星了：轮到还没到三星的，还是这个年级的，不退回前面的年级
+  HZPark.setLevel('en', 'g2');
+  cfg.islands.slice(12).forEach(isl => isl.skills.forEach(k => HZPark.finishRound('en', k.id, 7, 8)));
+  for (let i = 0; i < 10; i++) {
+    const front = HZPark.dailyQuestions(cfg).map(q => q.skill).slice(-5);
+    assert.ok(front.every(k => ['e-v2-oo', 'e-v2-ou'].includes(k)), `出了 ${front}`);
+  }
+  w.HZR.setSetting('tier', 'sprout');
+  HZPark.setLevel('en', 'g1');
+  // 清空学习记录：年级是家长的设置，留着
+  HZPark.reset();
+  assert.equal(HZPark.skill('en', 'e-abc1').n, 0);
+  assert.equal(HZPark.level('en'), 'g1');
+  // 不认识的值当成自动
+  HZPark.setLevel('en', 'g9');
+  assert.equal(HZPark.level('en'), '');
+  assert.equal(saved(store).level.en, undefined);
+  assert.equal(count(), 2);
+  // 数学园不分年级：没有这个设置
+  HZPark.setLevel('math', 'k');
+  assert.equal(HZPark.level('math'), '');
+});
+
+test('旧版本的存档：英语园从 4 个岛变成 16 个，开门挑战打开过的岛照样开着', () => {
+  const tier = { 'hanzi-meta-v1': JSON.stringify({ settings: { tier: 'sprout' } }) };
+  const firstN = (w, n) => Array.from({ length: w.HZEn.cfg.islands.length }, (_, i) => i < n);
+  const opened = w => plain(w.HZEn.cfg.islands.map((_, i) => w.HZPark.isOpen(w.HZEn.cfg, i)));
+  // 旧的第 3 个岛“常见词”（编号 2）现在排第 4（编号 3），它前面新加的“听字母的音”一起开
+  let store = { ...tier, [K]: JSON.stringify({ en: { skills: {}, keys: { 2: true } }, math: { keys: { 2: true } } }) };
+  let w = open(store, D);
+  assert.equal(w.HZR.settings().tier, 'sprout');
+  assert.deepEqual(opened(w), firstN(w, 4));
+  assert.equal(w.HZPark.isOpen(w.HZMath.cfg, 2), true, '数学的岛没变，钥匙原样');
+  assert.equal(w.HZPark.isOpen(w.HZMath.cfg, 3), false);
+  // 存一次之后带上版本号；再打开不会再挪一遍
+  w.HZPark.finishRound('math', 'm-count5', 8, 8);
+  assert.equal(saved(store).v, 2);
+  assert.deepEqual(saved(store).en.keys, { 2: true, 3: true });
+  assert.deepEqual(saved(store).math.keys, { 2: true });
+  w = open(store, D);
+  assert.deepEqual(opened(w), firstN(w, 4));
+  // 旧的第 4 个岛“读句子”（编号 3）现在是编号 6：到它为止全开
+  store = { ...tier, [K]: JSON.stringify({ en: { keys: { 3: true } } }) };
+  w = open(store, D);
+  assert.deepEqual(opened(w), firstN(w, 7));
+  // 新版本自己存的钥匙（带版本号）不挪
+  store = { ...tier, [K]: JSON.stringify({ v: 2, en: { keys: { 2: true } } }) };
+  w = open(store, D);
+  assert.deepEqual(opened(w), firstN(w, 3));
+  // 旧存档里玩过的关卡（编号没变）所在的岛也还开着：e-sight2 现在在第 4 个岛，e-read1 在第 7 个，e-first 在第 3 个
+  store = { ...tier, [K]: JSON.stringify({ en: { skills: { 'e-sight2': { s: 2, n: 1 }, 'e-read1': { s: 0, n: 1 }, 'e-first': { s: 3, n: 2 } } } }) };
+  w = open(store, D);
+  assert.deepEqual(opened(w), [true, true, true, true, false, false, true].concat(Array(9).fill(false)));
+  assert.equal(w.HZPark.skill('en', 'e-first').s, 3, '星星还在');
 });
 
 test('今日一练和开门挑战：8 道题，只从开着的岛里出', () => {
@@ -282,6 +398,21 @@ test('新园的关卡名不会撞上汉字主题，也不会撞上园内的固�
   base.PARK_WHY.items.forEach(it => assert.ok(/^[a-z-]+$/.test(it.id) && it.id !== 'recall', it.id));
 });
 
+// ---------- 英语：听起来像不像（测试里自己写的一份，不用程序里那份）----------
+const VOWEL = 'aeiou';
+const SOUND = { vowel: ['ae', 'ei', 'ou'], cons: ['bpv', 'dt', 'gkcq', 'mn', 'fv', 'fs', 'szc', 'vw', 'gj', 'xk', 'xs', 'xc', 'xz'], stop: 'pbtdkg' };
+/** a、b 在不在同一串里。一串是几个词（空格隔开）或者几个字母。 */
+const inGroup = (groups, a, b) => a !== b && groups.some(g => { const t = g.includes(' ') ? g.split(' ') : [...g]; return t.includes(a) && t.includes(b); });
+/** 两个词只差一个字母，而且那两个字母的音很像（词尾的 p t k b d g 互相都算像）。 */
+function alikeWords(a, b) {
+  if (a.length !== b.length || a === b) return false;
+  const at = [...a].map((c, i) => (c !== b[i] ? i : -1)).filter(i => i >= 0);
+  if (at.length !== 1) return false;
+  const x = a[at[0]], y = b[at[0]];
+  if (VOWEL.includes(x) && VOWEL.includes(y)) return inGroup(SOUND.vowel, x, y);
+  return inGroup(SOUND.cons, x, y) || (at[0] === a.length - 1 && SOUND.stop.includes(x) && SOUND.stop.includes(y));
+}
+
 // ---------- 题目通用检查 ----------
 /** 一道题的结构对不对：选项不重复、恰好一个是答案；要读的话都在录音文本里。 */
 function checkShape(q, where) {
@@ -303,7 +434,9 @@ function checkShape(q, where) {
     [...q.answer].forEach(ch => { const i = left.indexOf(ch); assert.ok(i >= 0, `${where} ${q.key}: 字母不够拼 ${q.answer}`); left.splice(i, 1); });
     assert.ok(left.every(ch => !q.answer.includes(ch)), `${where} ${q.key}: 多余的字母不能是单词里有的`);
   }
-  [q.rule, q.after, q.help, ...[].concat(q.say || [])].filter(Boolean).forEach(t => assert.ok(TEXTS.has(t), `${where} ${q.key}: 「${t}」不在录音文本里`));
+  [q.rule, q.help, ...[].concat(q.after || []), ...[].concat(q.say || [])].filter(Boolean)
+    .forEach(t => assert.ok(TEXTS.has(t), `${where} ${q.key}: 「${t}」不在录音文本里`));
+  if (q.readOptions) q.options.forEach(o => assert.ok(TEXTS.has(o.say), `${where} ${q.key}: 选项「${o.say}」不在录音文本里`));
   assert.ok(q.prompt || q.say || q.rule, `${where} ${q.key}: 既没有题面也没有朗读`);
 }
 
@@ -489,10 +622,33 @@ test('英语内容：字母、词、图、常见词、句子本身没有重复�
   });
   const sight = EN.sight.flatMap(g => g.words);
   assert.equal(new Set(sight).size, sight.length, '常见词不重复');
+  // Dolch 词表的四级：Pre-primer 40、Primer 52、一年级 41、二年级 46；一组 8–10 个词
+  assert.equal(EN.sight.length, 21);
+  assert.deepEqual(plain(EN.sight.map(g => g.id)), Array.from({ length: 21 }, (_, i) => `sight${i + 1}`));
+  EN.sight.forEach(g => assert.ok(g.words.length >= 8 && g.words.length <= 10, `${g.id}: ${g.words.length} 个词`));
+  const tier = (from, to) => EN.sight.slice(from, to).reduce((n, g) => n + g.words.length, 0);
+  assert.deepEqual([tier(0, 5), tier(5, 11), tier(11, 16), tier(16, 21)], [40, 52, 41, 46]);
+  // 四级的词逐个对：数目对了也可能拼错、放错级
+  const DOLCH = [
+    'a and away big blue can come down find for funny go help here I in is it jump little look make me my not one play red run said see the three to two up we where yellow you',
+    'all am are at ate be black brown but came did do eat four get good have he into like must new no now on our out please pretty ran ride saw say she so soon that there they this too under want was well went what white who will with yes',
+    'after again an any as ask by could every fly from give going had has her him his how just know let live may of old once open over put round some stop take thank them then think walk were when',
+    "always around because been before best both buy call cold does don't fast first five found gave goes green its made many off or pull read right sing sit sleep tell their these those upon us use very wash which why wish work would write your"
+  ];
+  [[0, 5], [5, 11], [11, 16], [16, 21]].forEach(([from, to], n) => {
+    assert.deepEqual([...EN.sight.slice(from, to).flatMap(g => g.words)].sort(), DOLCH[n].split(' ').sort(), `Dolch 第 ${n + 1} 级的词`);
+  });
+  // 只差一个音、听不清的两个词（will / well、want / went、them / then）不在同一组
+  EN.sight.forEach(g => g.words.forEach(a => g.words.forEach(b => assert.ok(!alikeWords(a, b), `${g.id}: ${a} 和 ${b} 听起来太像`))));
+  assert.ok(alikeWords('will', 'well') && alikeWords('want', 'went') && alikeWords('them', 'then') && alikeWords('cap', 'cat')
+    && alikeWords('bat', 'pat') && alikeWords('pin', 'pen') && !alikeWords('cat', 'cot') && !alikeWords('cat', 'can') && !alikeWords('thank', 'think'));
   // 这些词单念会被读成别的音或别的意思，不能用
   const risky = ['read', 'live', 'wind', 'close', 'tear', 'bow', 'lead', 'a', 'the'];
   allWords.forEach(w => assert.ok(!risky.includes(w), w));
+  assert.deepEqual(plain(EN.sentences.map(g => g.id)), ['read1', 'read2', 'read3', 'read4', 'read5', 'riddle1', 'riddle2']);
   EN.sentences.forEach(g => {
+    assert.equal(!!g.riddle, g.id.startsWith('riddle'), g.id);
+    if (g.riddle) g.items.forEach(it => assert.ok(/ What am I\?$/.test(it.t), it.t));
     assert.equal(g.items.length, 8, g.id);
     g.items.forEach(it => {
       assert.equal(new Set([it.a, ...it.o]).size, 4, `${it.t}: 四幅图要各不相同`);
@@ -503,8 +659,219 @@ test('英语内容：字母、词、图、常见词、句子本身没有重复�
   assert.equal(new Set(sents).size, sents.length);
 });
 
+test('英语拼读的内容：每个词都有图、一张图只配一个词，词都符合所在那一关的拼写规律', () => {
+  const EN = base.PARK_EN, PH = base.PARK_PHON, PIC = plain(base.HZPhon.PIC);
+  const words = s => s.split(' ');
+  const seen = {};
+  Object.entries(PIC).forEach(([w, p]) => { assert.ok(!seen[p], `图 ${p} 配了 ${seen[p]} 和 ${w}`); seen[p] = w; });
+  const old = new Set(EN.letters.map(l => l[1]).concat(EN.sets.flatMap(s => s.words.map(x => x[0]))));
+  Object.keys(PH.pics).forEach(w => assert.ok(!old.has(w), `${w} 在字母或主题词里已经有图了`));
+  const setWords = set => (set.groups ? Object.values(set.groups).flatMap(words) : words(set.words));
+  const cvc0 = Object.values(PH.cvc).flatMap(words);
+  const needPic = [...PH.rhymes.flatMap(r => r.slice(1).flatMap(words)), ...Object.values(PH.starts).flatMap(words),
+    ...Object.values(PH.lasts).flatMap(words), ...Object.values(PH.cvcPics).flatMap(words), ...PH.sets.flatMap(setWords),
+    ...Object.values(PH.plurals).flat().concat(PH.irregular).map(r => words(r)[0]), ...PH.compounds.flat().map(c => c.replace(' ', ''))];
+  needPic.forEach(w => assert.ok(PIC[w], `${w} 没有图`));
+  Object.keys(PH.pics).forEach(w => assert.ok(needPic.includes(w), `${w} 的图没有用上`));
+  const known = new Set([...Object.keys(PIC), ...Object.values(PH.cvc).flatMap(words)]);
+  [...PH.clash, PH.loose, ...Object.keys(PH.picNot), ...Object.values(PH.picNot)].flatMap(words)
+    .forEach(w => assert.ok(known.has(w), `“不能同题”的表里有个哪儿都没用到的词：${w}`));
+
+  // 押韵：一个词只在一家；每家至少两个词；类别不重名
+  const fams = PH.rhymes.flatMap(r => r.slice(1));
+  const rhymeWords = fams.flatMap(words);
+  assert.equal(new Set(rhymeWords).size, rhymeWords.length, '押韵的词不重复');
+  fams.forEach(f => assert.ok(words(f).length >= 2, f));
+  assert.equal(new Set(PH.rhymes.map(r => r[0])).size, PH.rhymes.length);
+  PH.rhymeNear.flatMap(words).forEach(c => assert.ok(PH.rhymes.some(r => r[0] === c), c));
+  Object.entries(PH.gapNot).forEach(([w, list]) => {
+    assert.ok(cvc0.includes(w) || PH.sets.some(set => setWords(set).includes(w)), `gapNot 里的 ${w} 哪一关都不出`);
+    words(list).forEach(c => assert.ok(/^[a-z]{1,2}$/.test(c), `${w}: ${c}`));
+  });
+  // 缺字母的题：把“填进每个干扰项的结果”全部排出来，不许出现下面这些。
+  //   · 念出来和原词一样：watch 填 sh（t 加 sh 就是 ch 的音）、dinosaur 填 oa / oo / ou（在 r 前面都念 or，像 soar、door、four）
+  //   · 图上也说得通的另一个词：脚的图拼出 feet、牙的图拼出 teeth、短裤的图拼出 shirts
+  //   · 不雅的、骂人的、歧视人的词（或者里面带着这样的词）
+  // 表（gapNot）里漏了什么，这里就红。以后加了新词，先把新词填错的结果看一遍，不合适的写进 gapNot，同时补到这里。
+  const BAD_FILL = words('watsh dinosoar dinosoor dinosour feet feetball teeth shirts bawl loch poo pee toosh fart farty fartball shart sharts shite dung booger '
+    + 'coon popcoon ching sporn pornt poont harse marse charse fruck sux sex fux fag wog nad nip git hag sod');
+  const not = w => (PH.gapNot[w] ? words(PH.gapNot[w]) : []);
+  const fills = [];
+  cvc0.forEach(w => [...VOWEL].filter(c => c !== w[1] && !inGroup(PH.vowelAlike, c, w[1]) && !not(w).includes(c)).forEach(c => fills.push([w, w[0] + c + w[2]])));
+  PH.sets.forEach(set => setWords(set).forEach(w => {
+    if (set.groups) {
+      const c = Object.keys(set.groups).find(g => words(set.groups[g]).includes(w));
+      Object.keys(set.groups).filter(y => y !== c && !inGroup(set.alike || [], c, y) && !not(w).includes(y))
+        .forEach(y => fills.push([w, set.at === 'start' ? y + w.slice(c.length) : w.slice(0, -c.length) + y]));
+    } else if (set.teams) {
+      const t = set.teams.find(x => w.includes(x));
+      PH.teamPool.filter(y => y !== t && !inGroup(PH.teamSame, t, y) && !not(w).includes(y)).forEach(y => fills.push([w, w.replace(t, y)]));
+    }
+  }));
+  assert.ok(fills.length > 1000, `填错的结果排出来 ${fills.length} 种`);
+  fills.forEach(([w, f]) => assert.ok(!BAD_FILL.includes(f), `${w} 填错会拼出 ${f}`));
+  // 开头的音：词的第一个字母就是那个音（k 这一组是 c 或 k），而且只有一个辅音（不要 tr、sh）
+  const startWords = Object.values(PH.starts).flatMap(words);
+  assert.equal(new Set(startWords).size, startWords.length);
+  Object.entries(PH.starts).forEach(([c, list]) => {
+    assert.ok(words(list).length >= 3, c);
+    // two 的 w 不出声，开头还是 t 的音
+    words(list).forEach(w => assert.ok((c === 'k' ? 'ck' : c).includes(w[0]) && (VOWEL.includes(w[1]) || w === 'two'), `${c}: ${w}`));
+  });
+  // 最后一个字母：词尾就是这个字母；“不能同题”两边对称
+  Object.entries(PH.lasts).forEach(([L, list]) => words(list).forEach(w => assert.equal(w.slice(-1), L.toLowerCase(), w)));
+  Object.keys(PH.LAST_AVOID).forEach(a => [...PH.LAST_AVOID[a]].forEach(b => assert.ok((PH.LAST_AVOID[b] || '').includes(a), `${a} 避开 ${b}，${b} 也要避开 ${a}`)));
+  // 短元音：辅音 + 元音 + 辅音；有图的词里只有这一个元音字母
+  const cvc = Object.values(PH.cvc).flatMap(words);
+  assert.equal(new Set(cvc).size, cvc.length, '三字母词不重复');
+  for (const v of VOWEL) {
+    assert.ok(words(PH.cvc[v]).length >= 24, `短 ${v} 的词太少`);
+    words(PH.cvc[v]).forEach(w => assert.ok(new RegExp(`^[^aeiou]${v}[^aeiou]$`).test(w), w));
+    words(PH.cvcPics[v]).forEach(w => assert.ok(new RegExp(`^[^aeiou]*${v}[^aeiou]+$`).test(w), w));
+    assert.ok(words(PH.cvcPics[v]).filter(w => cvc.includes(w)).length >= 3, `短 ${v}：有图的三字母词至少 3 个`);
+  }
+  assert.deepEqual(plain(PH.vowelAlike), SOUND.vowel);
+  assert.deepEqual(plain(PH.consAlike), SOUND.cons);
+  // 按拼写规律分的 16 关
+  assert.equal(PH.sets.length, 16);
+  PH.sets.forEach(set => {
+    const all = setWords(set);
+    assert.equal(new Set(all).size, all.length, `${set.id}: 词重复`);
+    assert.ok(all.filter(w => !words(set.sayOnly || '').includes(w)).length >= 7, `${set.id}: 能出找图题的词不到 7 个`);
+    words(set.sayOnly || '').filter(Boolean).forEach(w => assert.ok(all.includes(w) && /^c:/.test(PIC[w]), `${set.id}: sayOnly 只放颜色词 ${w}`));
+    if (set.groups) {
+      assert.ok(Object.keys(set.groups).length >= 4, `${set.id}: 至少四种字母组合才够出选项`);
+      Object.entries(set.groups).forEach(([c, list]) => words(list).forEach(w =>
+        assert.ok(set.at === 'start' ? w.startsWith(c) : w.endsWith(c), `${set.id}: ${w} 不是 ${c} ${set.at === 'start' ? '开头' : '结尾'}`)));
+      (set.alike || []).flatMap(words).forEach(c => assert.ok(set.groups[c], `${set.id}: alike 里的 ${c}`));
+    } else if (set.teams) {
+      all.forEach(w => assert.ok(set.teams.some(t => w.includes(t)), `${set.id}: ${w} 里没有 ${set.teams}`));
+    } else {
+      const v = set.id.slice(-1); // me-a / me-i / me-o：元音 + 辅音 + 不出声的 e
+      all.forEach(w => assert.ok(new RegExp(`${v}[^aeiou]+es?$`).test(w), `${set.id}: ${w}`));
+    }
+  });
+  PH.magic.map(words).forEach(([short, long]) => assert.ok(long === short + 'e' && /^[^aeiou]+[aiou][^aeiou]$/.test(short), `${short} ${long}`));
+  // 复数
+  PH.plurals.s.map(words).forEach(([one, many, bad]) => assert.ok(many === one + 's' && bad !== many && bad.startsWith(one.slice(0, -1)), one));
+  PH.plurals.es.map(words).forEach(([one, many, bad]) => assert.ok(many === (one.endsWith('y') ? one.slice(0, -1) + 'ies' : one + 'es') && bad === one + 's', one));
+  PH.irregular.map(words).forEach(r => {
+    assert.ok(r[1] !== r[0] + 's' && r[1] !== r[0] + 'es', r[0]);
+    assert.equal(new Set(r).size, 3, r.join(' ')); // 单复数同形的 [deer, deer, deers, deeres]：去掉重复也是 3 个
+    assert.equal(r.length, r[0] === r[1] ? 4 : 3, `${r[0]}: 单数复数同形的给两个错的写法`);
+  });
+  // 合成词：干扰项够用，而且拼不出别的真词
+  const pairs = PH.compounds.flat().map(words);
+  const whole = pairs.map(([a, b]) => a + b);
+  assert.equal(new Set(whole).size, whole.length);
+  const backs = [...new Set(pairs.map(c => c[1]))];
+  Object.keys(PH.compoundNot).forEach(a => assert.ok(pairs.some(c => c[0] === a), `compoundNot 里的 ${a}`));
+  pairs.forEach(([a, b]) => {
+    const free = backs.filter(y => y !== b && !words(PH.compoundNot[a] || '').includes(y) && !whole.includes(a + y));
+    assert.ok(free.length >= 3, `${a} + ${b}: 能用的干扰项只有 ${free}`);
+  });
+  // 缩写
+  assert.equal(PH.contractions.length, 20);
+  assert.equal(new Set(PH.contractions.flat()).size, 40);
+  PH.contractions.forEach(([long, short]) => assert.ok(/'/.test(short) && !/'/.test(long), short));
+});
+
 test('英语：每个关卡随机出题，两个年龄档位都查；听不出区别的字母不同时当选项', () => {
-  const EN = base.PARK_EN;
+  const EN = base.PARK_EN, PH = base.PARK_PHON, PIC = plain(base.HZPhon.PIC);
+  const words = s => (s ? s.split(' ') : []);
+  const fams = PH.rhymes.flatMap(([cls, ...list]) => list.map(f => ({ cls, words: words(f) })));
+  const famOf = x => fams.find(f => f.words.includes(x));
+  const rhymeFar = (a, b) => a.cls !== b.cls && !inGroup(PH.rhymeNear, a.cls, b.cls);
+  const startOf = x => Object.keys(PH.starts).find(c => words(PH.starts[c]).includes(x));
+  const cvcWords = Object.values(PH.cvc).flatMap(words);
+  const phSet = id => PH.sets.find(x => 'e-' + x.id === id);
+  const wholes = PH.compounds.flat().map(c => c.replace(' ', ''));
+  const magic = PH.magic.map(words);
+  /** 拼读的题：按题型各自验算。 */
+  function checkPhonics(q, kind, what, id) {
+    const others = (q.options || []).map(o => o.key).filter(k => k !== q.answer);
+    const noClash = () => others.forEach(o => assert.ok(!inGroup(PH.clash, q.answer, o), `${q.key}: ${q.answer} 和 ${o} 不能同题`));
+    if (kind === 'rhyme' || kind === 'same') {
+      const of = kind === 'rhyme' ? famOf : x => ({ cls: startOf(x) });
+      const far = kind === 'rhyme' ? rhymeFar : (a, b) => a.cls !== b.cls && !inGroup(PH.startAlike, a.cls, b.cls);
+      assert.ok(q.readOptions && q.say === what && q.answer !== what && q.options.every(o => o.say === o.key), q.key);
+      assert.ok(kind === 'rhyme' ? famOf(what) === famOf(q.answer) : startOf(what) === startOf(q.answer), `${what} 和 ${q.answer} 不是一组`);
+      others.forEach(o => assert.ok(far(of(what), of(o)), `${what} 和干扰项 ${o} 太近`));
+      assert.ok(far(of(others[0]), of(others[1])), `两个干扰项 ${others} 自己成了一对`);
+      assert.deepEqual(q.after, [what, q.answer]);
+    } else if (kind === 'last') {
+      assert.equal(q.answer, what.slice(-1).toUpperCase());
+      others.forEach(L => assert.ok(!(PH.LAST_AVOID[q.answer] || '').includes(L), `${what}: ${q.answer} 和 ${L} 结尾的音分不出来`));
+      assert.equal(q.after, SAY.endsWith(what, q.answer));
+    } else if (kind === 'pfind') {
+      assert.ok(q.say === what && q.answer === what);
+      q.options.forEach(o => assert.ok(cvcWords.includes(o.key), o.key));
+      others.forEach(o => assert.ok(!alikeWords(what, o), `听词找字：${what} 和 ${o} 听不清`));
+    } else if (kind === 'mid') {
+      assert.ok(q.answer === what[1] && q.say === what && /data-slot/.test(q.prompt));
+      others.forEach(o => assert.ok(VOWEL.includes(o) && !inGroup(PH.vowelAlike, q.answer, o) && !words(PH.gapNot[what]).includes(o), `${what}: ${o}`));
+    } else if (kind === 'phear' || kind === 'pread') {
+      assert.equal(q.answer, what);
+      q.options.forEach(o => assert.ok(PIC[o.key] && !/^c:/.test(PIC[o.key]), `${q.key}: ${o.key} 要有图，而且不是色块`));
+      noClash();
+    } else if (kind === 'pword') {
+      assert.ok(q.answer === what && q.wide && q.cols === 2);
+      noClash();
+      others.forEach(o => assert.ok(!words(PH.picNot[what]).includes(o) && !words(PH.loose).includes(o), `看图找词：${what} 的图也可以说是 ${o}`));
+    } else if (kind === 'chunk' || kind === 'team') {
+      const set = phSet(id);
+      assert.ok(/data-slot/.test(q.prompt) && q.say === what && q.after === what);
+      if (kind === 'chunk') {
+        assert.ok(words(set.groups[q.answer]).includes(what), `${what} 不在 ${q.answer} 那一组`);
+        others.forEach(o => assert.ok(set.groups[o] && !inGroup(set.alike || [], q.answer, o) && !words(PH.gapNot[what]).includes(o), `${what}: ${q.answer} 和 ${o} 太像`));
+      } else {
+        assert.ok(set.teams.includes(q.answer) && what.includes(q.answer));
+        others.forEach(o => assert.ok(PH.teamPool.includes(o) && !inGroup(PH.teamSame, q.answer, o) && !words(PH.gapNot[what]).includes(o), `${what}: ${q.answer} 和 ${o}`));
+      }
+      // 题面上剩下的字母 + 答案 = 这个词
+      const rest = q.prompt.replace(/<div class="big-pic">.*?<\/div>/, '').replace(/<b class="slot" data-slot>\?<\/b>/, '_').replace(/<[^>]+>/g, '');
+      assert.equal(rest.replace('_', q.answer), what, q.prompt);
+    } else if (kind === 'pair') {
+      const mine = magic.find(m => m.includes(what));
+      const rest = magic.find(m => m.includes(others.find(o => !mine.includes(o))));
+      assert.ok(q.answer === what && q.say === what && q.options.length === 4);
+      assert.deepEqual(q.options.map(o => o.key).sort(), [...mine, ...rest].sort());
+      const v = m => [...m[0]].find(c => VOWEL.includes(c));
+      assert.notEqual(v(mine), v(rest), `两对词的元音要不一样：${mine} ${rest}`);
+      assert.deepEqual(q.after, mine);
+    } else if (kind === 'plural') {
+      const row = Object.values(PH.plurals).flat().concat(PH.irregular).map(words).find(r => r[0] === what);
+      assert.ok(q.answer === row[1] && q.help === row[1] && q.options.length === 3 && q.options.every(o => row.includes(o.key)), q.key);
+      assert.ok(q.prompt.split(PIC[what]).length - 1 >= 2, '图上不止一个');
+    } else if (kind === 'comp') {
+      const a = what.slice(0, what.length - q.answer.length);
+      assert.ok(wholes.includes(what) && what === a + q.answer && q.help === what && q.prompt.includes(`${a} + `), q.key);
+      others.forEach(o => assert.ok(!wholes.includes(a + o) && !words(PH.compoundNot[a]).includes(o), `${a} + ${o} 也是个词`));
+    } else if (kind === 'short' || kind === 'long') {
+      const side = kind === 'short' ? 1 : 0;
+      const it = PH.contractions.find(c => c[0] === what);
+      assert.ok(q.answer === it[side] && q.help === it[1 - side] && q.prompt.includes(it[1 - side]), q.key);
+      q.options.forEach(o => assert.ok(PH.contractions.some(c => c[side] === o.key), o.key));
+      assert.deepEqual(q.after, [...it]);
+    }
+  }
+  /** 拼单词多给的两个字母：不能让孩子“拼得也有道理”。 */
+  function checkSpare(q) {
+    const w = q.answer, extra = q.tiles.slice();
+    [...w].forEach(c => extra.splice(extra.indexOf(c), 1));
+    assert.equal(extra.length, 2, `${w}: 多给 ${extra}`);
+    const isCvc = cvcWords.includes(w);
+    extra.forEach(c => {
+      assert.ok(!w.includes(c), `${w}: ${c}`);
+      if (VOWEL.includes(c)) assert.ok(isCvc && !inGroup(PH.vowelAlike, c, w[1]), `${w}: 多给了元音 ${c}`);
+      else {
+        [...w].forEach(x => assert.ok(!inGroup(PH.consAlike, c, x), `${w}: 多给的 ${c} 和 ${x} 听起来像`));
+        if (isCvc) assert.ok(!(SOUND.stop.includes(w[2]) && SOUND.stop.includes(c)), `${w}: 词尾 ${w[2]} 和 ${c} 听不清`);
+        else assert.ok(!'wyh'.includes(c) && !(c === 'f' && w.includes('ph')), `${w}: 多给了 ${c}`);
+      }
+    });
+    assert.equal(extra.filter(c => VOWEL.includes(c)).length, isCvc ? 1 : 0, `${w}: 多给 ${extra}`);
+  }
   for (const tier of ['grow', 'sprout']) {
     const w = open({}, D);
     w.HZR.setSetting('tier', tier);
@@ -523,7 +890,14 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
           const [kind, what] = q.key.split(/:(.*)/);
           kinds.add(kind);
           const others = (q.options || []).map(o => o.key).filter(k => k !== q.answer);
-          if (kind === 'first') others.forEach(L => assert.ok(!(EN.FIRST_AVOID[q.answer] || '').includes(L), `${q.answer} 和 ${L} 开头的音分不出来`));
+          checkPhonics(q, kind, what, s.id);
+          if (kind === 'spell' || kind === 'pspell') checkSpare(q);
+          if (kind === 'first') {
+            assert.equal(q.answer, what[0].toUpperCase());
+            assert.equal(q.after, SAY.letterWord(q.answer, what));
+            others.forEach(L => assert.ok(!(EN.FIRST_AVOID[q.answer] || '').includes(L)
+              && !inGroup(PH.startAlike, q.answer.toLowerCase(), L.toLowerCase()), `${what}: ${q.answer} 和 ${L} 开头的音分不出来`));
+          }
           if (kind === 'case') {
             others.forEach(L => assert.ok(!(EN.CASE_AVOID[q.answer] || '').includes(L), `${q.answer} 和 ${L}`));
             q.options.forEach(o => assert.equal(o.html, o.key.toLowerCase()));
@@ -540,17 +914,40 @@ test('英语：每个关卡随机出题，两个年龄档位都查；听不出�
             (q.options || []).forEach(o => assert.ok(set.words.some(x => x[0] === o.key), '选项都来自同一组'));
             assert.equal(q.answer, what);
           }
-          if (kind === 'read' || kind === 'word' || kind === 'sent') assert.ok(q.help && !q.say, `${q.key}: 自己读的题不能自动念出来`);
-          if (kind === 'hear' || kind === 'sight') assert.equal(q.say, q.answer);
+          if (['read', 'word', 'sent', 'pread', 'pword', 'plural', 'comp', 'short', 'long'].includes(kind)) assert.ok(q.help && !q.say, `${q.key}: 自己读的题不能自动念出来`);
+          if (['hear', 'sight', 'phear', 'pfind'].includes(kind)) assert.equal(q.say, q.answer);
           if (kind === 'sent') assert.ok(EN.sentences.some(g => g.items.some(it => it.t === what && it.a === q.answer)));
         });
       }
       if (setOf(s.id)) {
-        if (tier === 'sprout') assert.deepEqual([...kinds], ['hear'], `${s.id}: 萌芽档只出听词找图`);
-        else assert.ok(['hear', 'read', 'word'].every(k => kinds.has(k)), `${s.id}: 成长档几种题型都要有 ${[...kinds]}`);
+        if (tier === 'sprout') assert.deepEqual([...kinds], ['hear'], `${s.id}: 萌芽档（Pre-K）只出听词找图`);
+        else assert.ok(['hear', 'read', 'word'].every(k => kinds.has(k)), `${s.id}: 成长档（K 年级）几种题型都要有 ${[...kinds]}`);
       }
+      // 拼读的关卡：该有的题型都出过
+      const set = phSet(s.id);
+      const want = /^e-cvc-/.test(s.id) ? ['pfind', 'pread', 'pword', 'pspell'].concat(s.id === 'e-cvc-mix' ? ['mid'] : [])
+        : set ? [set.groups ? 'chunk' : set.teams ? 'team' : 'phear', 'phear', 'pread', 'pword', 'pspell'] : [];
+      want.forEach(k => assert.ok(kinds.has(k), `${s.id}: 没出过 ${k}（出过 ${[...kinds]}）`));
     }
   }
+});
+
+test('英语：看图认词按年级出题——Pre-K 只听不读，K 年级起要读要拼；家长选的年级比年龄档位优先', () => {
+  const kindsOf = w => {
+    const kinds = new Set();
+    for (let i = 0; i < 30; i++) w.HZEn.round('e-animals').concat(w.HZEn.pick(['e-food'])).forEach(q => kinds.add(q.key.split(':')[0]));
+    return [...kinds].sort();
+  };
+  const w = open({}, D);
+  w.HZR.setSetting('tier', 'sprout');
+  assert.deepEqual(kindsOf(w), ['hear']);
+  w.HZPark.setLevel('en', 'k');
+  assert.deepEqual(kindsOf(w), ['hear', 'read', 'spell', 'word'], '萌芽档的孩子，家长选了 K 年级');
+  w.HZR.setSetting('tier', 'grow');
+  w.HZPark.setLevel('en', 'prek');
+  assert.deepEqual(kindsOf(w), ['hear'], '成长档的孩子，家长选了 Pre-K');
+  w.HZPark.setLevel('en', '');
+  assert.deepEqual(kindsOf(w), ['hear', 'read', 'spell', 'word']);
 });
 
 test('英语：第一个字母和大小写的“不能同题”表两边对称', () => {

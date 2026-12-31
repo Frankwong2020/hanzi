@@ -5,26 +5,28 @@
 //   否则已经装到平板/手机上的旧版本不会更新。
 
 /* @@SHELL-BEGIN 由 tools/make-sw.mjs 生成，勿手改 */
-const VERSION = '2da4feb896f1';
+const VERSION = 'c7cfa02c4e7a';
 const SHELL = {
-  "index.html": "sha256-KqBJnWpJ4A12Ms+15hDscsNrq8jYabNHefccvElBjv4=",
+  "index.html": "sha256-8cIBtOo8WF1d34ragk4PxH2m6+KVPCOLKvhkHZ0mCYA=",
   "manifest.webmanifest": "sha256-10K2gaM2iDJdh/FDbwALwDIKqyBw1JhDIxe8kFoN9Rw=",
-  "css/park.css": "sha256-lAwEavfYGPrNDkIqLLcyJ1vcHtrigjrCCsOVPpDk9OM=",
+  "css/park.css": "sha256-dFaIPl81D+ep/h9/vIwemz8nvg0vJ3wYjrcsKQSF/Wg=",
   "css/style.css": "sha256-UHggjm9fPk52vtgCJg4UuNI2Q6t31ams6zCC8wsauJ8=",
   "js/app.js": "sha256-9dsEA25io4uXyOh78Pwhi1xeeKESxR66PR+7idB9XF8=",
-  "js/audio-manifest.js": "sha256-MfjsDd8wIgahYyqnEzHsmS31iYHiT9jIXG6AyF3vRHo=",
+  "js/audio-manifest.js": "sha256-7uSMDi2g4PX8Zo+gBAbchI9gDtOrgK18xxyZIDUYtfo=",
   "js/challenge.js": "sha256-bgUKgW+ShQif9hW0Gsx6ogdCvXkaoFy2TGgkYEootBY=",
   "js/core.js": "sha256-89qI1WsJ0tIAbo7nF7zjYREKpyrgH8q44CvdAdNGLRk=",
   "js/data.js": "sha256-6s+EIDiBWyhY3ZBxlNvNGW4ZHGQObjtzr25DoW/sFIw=",
-  "js/english-data.js": "sha256-Ce8Eu6VwOcBNIyxLCI6OfV1dJIc7fvoHqsI2tyhKvqs=",
-  "js/english.js": "sha256-pJF38/4PY46rBqlvWlp8dsnrQMN8SAjiBJMdW1N4rng=",
+  "js/english-data.js": "sha256-QHUlEPumr/T5v2JKX3bEibgl1IVGbMnxsiebuxZvwhk=",
+  "js/english-phonics-data.js": "sha256-meDTIJCWjjgwuGooB1Az9dyFn07thyS9siAthWJKr+o=",
+  "js/english-phonics.js": "sha256-M68Eu+80PRWULcMvHsXrlZA/1WJaiwcXsMs5SVAkj+w=",
+  "js/english.js": "sha256-soljLEVmceRlKO1bRgj6+OiWRliY0Ytc9na2xsjV/Ls=",
   "js/games.js": "sha256-1yq2DqgbvzzaLAXtBIystYU5WqmmZcKkecELgV/m4fE=",
   "js/log.js": "sha256-cVPjSYt0YYKfbhAvZwGYmW382M3jOL+HTisXuLyfdnE=",
   "js/math-gen.js": "sha256-d3dxD9/7xUPU78E1lLBTR9akZ6QuxSN0utX+qkxDSDA=",
   "js/math.js": "sha256-MG5D6rR96hHYhxin4De18JdzxoLo1c0xx1gbHQ+kz04=",
   "js/offline.js": "sha256-jHGix7br3dPKmQgkGkJeOWpvir3gTBi/KNUZSvlXZzY=",
-  "js/park-say.js": "sha256-+DmQ8MljUe1o+NmOzNqkwJlfE926Su1+qj/qGyx7uuI=",
-  "js/park.js": "sha256-8Dg70iL0tSQMEWoNZROMKZZfGyz3zxVLWzA4XRuObE8=",
+  "js/park-say.js": "sha256-vXzwENw+t/WkcHbG41pJrU3K5+LjoyG5D4UVBxml4Zg=",
+  "js/park.js": "sha256-kv6CLGnbDUcctpX8/aLCuXtKvsquhr+oEX5i3jlXDmQ=",
   "js/profiles.js": "sha256-gteDsqgyRxchG7zv1mselkrY4yrhZNlgQodD8qCoAT4=",
   "js/quiz.js": "sha256-R2GkOxTpoQUYx4BLeL4kWQr72gT4RXxf8jdymjn5cfs=",
   "js/reading.js": "sha256-AIdg8MshOJ8t72WZny4y/79PIvw3M1nLgyQAHk8R33U=",

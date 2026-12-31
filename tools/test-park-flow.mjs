@@ -239,6 +239,7 @@ const reloaded = async (page, act) => {
   await sleep(200);
 };
 const SET_TIER = tier => `localStorage.setItem('hanzi-meta-v1', JSON.stringify({ settings: { tier: '${tier}', rest: 0 } }));`;
+const SET_LEVEL = level => `localStorage.setItem('${K}', JSON.stringify({ v: 2, level: { en: '${level}' } }));`; // 家长选的“英语从哪个年级学起”
 
 async function main() {
   fs.rmSync(WORK, { recursive: true, force: true });
@@ -370,6 +371,11 @@ async function main() {
     await freshStart(page, SET_TIER('grow'));
     await page.go('#/en');
     await page.shot('09-en-home-ipad');
+    const islands = sel => page.eval(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    expect(await islands('.island') === 16 && await islands('.island:not(.locked)') === 7, '成长档：英语园 16 个岛，开到 K 年级的最后一个（7 个）');
+    expect((await page.eval('[...document.querySelectorAll(".grade-tag")].map(e => e.textContent.trim()).join("|")')) === 'Pre-K（上学前）|K 年级（学前班）|一年级|二年级',
+      '英语园按美国的年级分成四段', await page.eval('[...document.querySelectorAll(".grade-tag")].map(e => e.textContent.trim())'));
+    expect(await islands('.island.locked .theme-chips') === 1 && await islands('.island.locked a.btn') === 1, '锁着的岛只有最近的那个列出关卡、给开门挑战');
     await page.go('#/en/e-abc1');
     heard = [];
     r = await playRound(page, () => 'right', async (cur, i) => { await sleep(90); heard.push(await page.played()); if (i === 0) await page.shot('10-en-letter-ipad'); });
@@ -403,7 +409,66 @@ async function main() {
     expect(r.seen.length === 8 && r.seen.every(q => q.help), '读句子：8 道，都是自己读');
     await page.go('#/en/e-sight1');
     r = await playRound(page, () => 'right', async (cur, i) => { if (i === 0) await page.shot('13-en-sight-ipad'); });
-    expect(r.seen.length === 8, '常见词一关');
+    expect(r.seen.length === 8 && new Set(r.seen.map(q => q.key)).size === 8, '常见词一关：8 个词各出一次', r.seen.map(q => q.key));
+    // 拼读（K 年级）：押韵、短元音
+    await page.played();
+    await page.go('#/en/e-rhyme');
+    heard = [];
+    r = await playRound(page, () => 'right', async (cur, i) => { await sleep(90); heard.push(await page.played()); if (i === 0) await page.shot('14-en-rhyme-ipad'); });
+    expect(r.seen.length === 8 && r.clean === 8 && r.seen.every(q => q.key.startsWith('rhyme:') && q.keys.length === 3), '押韵一关：8 道，三个图里选一个', r.seen.map(q => q.key));
+    expect(heard[0][0] === SAY.enRhyme && heard.every((pl, i) => pl.includes(r.seen[i].say)), '押韵：第一题先用中文讲玩法，每题念出题面的词', heard.slice(0, 2));
+    await page.go('#/en/e-cvc-mix');
+    const cvcKinds = {};
+    r = await playRound(page, () => 'right', async cur => { const k = cur.key.split(':')[0]; cvcKinds[k] = (cvcKinds[k] || 0) + 1; if (cvcKinds[k] === 1) { await sleep(60); await page.shot(`15-en-cvc-${k}-ipad`); } });
+    expect(JSON.stringify(cvcKinds) === JSON.stringify({ pfind: 2, mid: 2, pread: 2, pword: 1, pspell: 1 }), '短元音混合一关：听词找字、缺元音、读词找图、看图找词、拼词', cvcKinds);
+    expect((await page.store()).en.skills['e-cvc-mix'].s === 3, '拼读的关卡照样记星星');
+    // 家长选了二年级：16 个岛全开；一、二年级的每种新题走一关
+    await freshStart(page, SET_TIER('grow') + SET_LEVEL('g2'));
+    await page.go('#/en');
+    expect(await islands('.island:not(.locked)') === 16, '家长选了二年级：英语园 16 个岛全开');
+    // 年级的小按钮：正在学的年级标出来；点一下滚到那个年级（顶栏是吸顶的，标签要落在顶栏下面、看得见的地方）
+    expect(await page.eval('[...document.querySelectorAll(".grade-jump button")].map(b => b.textContent.trim() + (b.className ? "*" : "")).join("|")') === 'Pre-K|K 年级|一年级|二年级*',
+      '英语园首页有一排年级的小按钮，标出正在学的二年级', await page.eval('[...document.querySelectorAll(".grade-jump button")].map(b => b.textContent.trim() + b.className)'));
+    // iOS 14 以前的 Safari 不认 scroll-margin-top：这里把它关掉，位置得靠程序自己让出顶栏
+    await page.eval(`document.head.insertAdjacentHTML('beforeend', '<style>.grade-tag { scroll-margin-top: 0 !important; }</style>')`);
+    await page.click('.grade-jump button.on');
+    const TAG_TOP = `(() => { const tags = document.querySelectorAll('.grade-tag'); return Math.round(tags[tags.length - 1].getBoundingClientRect().top); })()`;
+    const BAR = `Math.round(document.querySelector('.topbar').getBoundingClientRect().bottom)`;
+    await page.until(`${TAG_TOP} < innerHeight / 2`, '滚到二年级');
+    await sleep(500);
+    expect(await page.eval(`${TAG_TOP} >= ${BAR} && ${TAG_TOP} < innerHeight / 2`), '点“二年级”：滚到二年级那一段，标签没被顶栏挡住', [await page.eval(TAG_TOP), await page.eval(BAR)]);
+    await page.shot('16-en-home-g2-ipad');
+    await page.go('#/math');
+    expect(!(await page.has('.grade-jump')) && !(await page.has('.grade-tag')), '数学园不分年级：没有年级的按钮和标签');
+    const MAGIC = await page.eval('PARK_PHON.magic.map(p => p.split(" "))');
+    for (const [id, kinds] of [['e-di-start', 'chunk phear pread pword pspell'], ['e-magic', 'pair'], ['e-vt-er', 'phear team pread pword pspell'], ['e-plural2', 'plural'],
+      ['e-compound2', 'comp'], ['e-contract', 'short long'], ['e-riddle2', 'sent']]) {
+      await page.played();
+      await page.go('#/'); await page.go('#/en/' + id);
+      const got = {};
+      heard = [];
+      r = await playRound(page, () => 'right', async cur => {
+        await sleep(90);
+        heard.push(await page.played());
+        const k = cur.key.split(':')[0];
+        if (!got[k]) { got[k] = 1; await page.shot(`17-en-${id.slice(2)}-${k}-ipad`); }
+      });
+      const want = kinds.split(' ');
+      expect(r.seen.length === 8 && r.clean === 8 && Object.keys(got).every(k => want.includes(k)) && (id === 'e-contract' || want.every(k => got[k])),
+        `${id}：一关 8 道，题型是 ${kinds}`, Object.keys(got));
+      expect((await page.store()).en.skills[id].s === 3, `${id}：全对记三颗星`);
+      // 答对以后把这一对词连着念一遍（after 是两段）
+      if (id === 'e-magic') {
+        expect(r.seen.slice(0, 7).every((q, i) => { const pair = MAGIC.find(m => m.includes(q.answer)); return heard[i + 1].join('|').includes(pair.join('|')); }),
+          '短还是长：答对以后把一对词（cap、cape）连着念一遍', heard.slice(1, 3));
+      }
+      if (id === 'e-riddle2') expect(r.seen.every(q => q.help && /What am I\?$/.test(q.key)) && heard[0][0] === SAY.enRiddle, '猜一猜：自己读谜语，先用中文讲玩法', heard[0]);
+    }
+    // 今日一练：从所选的年级出新题（二年级的第一个岛），加上已经过关的
+    await page.go('#/en/daily');
+    r = await playRound(page, () => 'right');
+    expect(r.seen.filter(q => ['e-v2-oo', 'e-v2-ou'].includes(q.skill)).length === 5 && r.seen.filter(q => !/^e-v2-/.test(q.skill)).length === 3,
+      '选了二年级：今日一练 5 道来自二年级还没学的关卡，3 道是已经过关的', r.seen.map(q => q.skill));
     // 萌芽档：只听词找图
     await freshStart(page, SET_TIER('sprout'));
     await page.go('#/en');
@@ -488,6 +553,18 @@ async function main() {
     expect(await page.has('.park-table') && (await page.text('.park-table')).includes('3 / 40 张知识卡'), '家长页有三个新园的进度表', await page.text('.park-table'));
     await page.eval('document.querySelector(".park-table").scrollIntoView({ block: "center" })');
     await page.shot('20-parent-park-ipad');
+    // 英语从哪个年级学起
+    const pickLevel = async v => { await page.eval(`(() => { const s = document.getElementById('park-level-en'); s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(150); };
+    expect(await page.eval('[...document.querySelectorAll("#park-level-en option")].map(o => o.value).join()') === ',prek,k,g1,g2' && await page.eval('document.getElementById("park-level-en").value') === '',
+      '家长页：英语可以选从哪个年级学起，一开始是“自动”');
+    await pickLevel('g1');
+    expect((await page.store()).level.en === 'g1' && await page.eval('document.getElementById("park-level-en").value') === 'g1', '选了一年级：存进存档，页面上还选着它', (await page.store()).level);
+    await page.go('#/en');
+    expect(await page.eval('document.querySelectorAll(".island:not(.locked)").length') === 12, '选了一年级：英语园开到一年级的最后一个岛（12 个）');
+    await page.go('#/parent'); await sleep(150);
+    await pickLevel('');
+    expect((await page.store()).level.en === undefined, '改回“自动”：存档里不留年级', (await page.store()).level);
+    await page.eval('document.querySelector(".park-table").scrollIntoView({ block: "center" })');
     await page.click('#park-open'); await sleep(100);
     expect((await page.text('#park-open')).includes('已全部打开'), '点“全部打开”后按钮变成“恢复”');
     await page.go('#/math');
@@ -550,7 +627,9 @@ async function main() {
     }
     // 手机上的其它页面
     const pages = [['#/', 'gate'], ['#/math', 'math-home'], ['#/en', 'en-home'], ['#/why', 'why-home'], [`#/why/${first}`, 'why-read'],
-      ['#/en/e-abc1', 'en-letter'], ['#/en/e-case', 'en-case'], ['#/en/e-first', 'en-first'], ['#/en/e-colors', 'en-colors'], ['#/en/e-num', 'en-num'], ['#/en/e-read3', 'en-sentence'], ['#/hanzi', 'hanzi-home'], ['#/parent', 'parent']];
+      ['#/en/e-abc1', 'en-letter'], ['#/en/e-case', 'en-case'], ['#/en/e-first', 'en-first'], ['#/en/e-colors', 'en-colors'], ['#/en/e-num', 'en-num'], ['#/en/e-read3', 'en-sentence'],
+      ['#/en/e-rhyme', 'en-rhyme'], ['#/en/e-same', 'en-same'], ['#/en/e-last', 'en-last'], ['#/en/e-magic', 'en-magic'], ['#/en/e-plural', 'en-plural'], ['#/en/e-compound1', 'en-compound'],
+      ['#/en/e-contract', 'en-contract'], ['#/en/e-read5', 'en-sentence-long'], ['#/en/e-riddle1', 'en-riddle'], ['#/hanzi', 'hanzi-home'], ['#/parent', 'parent']];
     const wide = [];
     for (const [hash, name] of pages) {
       await page.go(hash);
@@ -564,6 +643,11 @@ async function main() {
     await page.go('#/en/e-food');
     const got = {}, wideEn = [];
     await playRound(page, () => 'right', async c => { const k = c.key.split(':')[0]; if (!got[k]) { got[k] = 1; await sleep(60); await page.shot(`4-phone-en-${k}`); if (!(await page.fits())) wideEn.push('en ' + k); } });
+    // 拼读里带“缺字母”的几种题（题面是图 + 挖了空的词）
+    for (const id of ['e-cvc-mix', 'e-bl-s', 'e-v2-oi']) {
+      await page.go('#/'); await page.go('#/en/' + id);
+      await playRound(page, () => 'right', async c => { const k = c.key.split(':')[0]; if (!got[k]) { got[k] = 1; await sleep(60); await page.shot(`4-phone-en-${k}`); if (!(await page.fits())) wideEn.push('en ' + k); } });
+    }
     await page.shot('4-phone-result');
     await page.go(`#/why/${first}`);
     const n = await page.eval(`PARK_WHY.items[0].pages.length`);
@@ -589,7 +673,8 @@ async function main() {
     }
     expect(squeezed.length === 0 && nPics >= 8, '读句子：几个图的选项排在格子里，不挤出去', squeezed);
     await page.size(820, 1180);
-    for (const [hash, name] of [['#/en/e-case', 'en-case'], ['#/en/e-first', 'en-first'], ['#/en/e-colors', 'en-colors'], ['#/en/e-num', 'en-num'], ['#/hanzi', 'hanzi-home']]) {
+    for (const [hash, name] of [['#/en/e-case', 'en-case'], ['#/en/e-first', 'en-first'], ['#/en/e-colors', 'en-colors'], ['#/en/e-num', 'en-num'], ['#/en', 'en-home-open'],
+      ['#/en/e-plural', 'en-plural'], ['#/en/e-compound1', 'en-compound'], ['#/en/e-riddle1', 'en-riddle'], ['#/hanzi', 'hanzi-home']]) {
       await page.go(hash); await sleep(250); await page.shot(`5-ipad-${name}`);
     }
 

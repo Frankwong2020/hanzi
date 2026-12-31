@@ -16,6 +16,11 @@
   const WHY_GAPS = [2, 7, 21]; // 知识卡过几天再问；三次都答对就不再问
   const WHY_TASK = 2;          // 一天看完这么多个问题，才算“玩一个游戏”（一个问题点几下就过去了）
   const ROUND = 8;
+  const VERSION = 2;           // 存档的版本。没有这个字段的是第 1 版
+  // 第 1 版的英语园只有 4 个岛（字母、看图认词、常见词、读句子）。第 2 版按美国的年级排成 16 个岛：
+  // 旧的“常见词”现在排第 3（前面加了“听字母的音”），旧的“读句子”排第 6。
+  // 孩子用开门挑战打开过的岛要一直开着，连同排在它前面的新岛：旧的第几个岛 → 现在的哪几个岛
+  const KEY_MOVES = { en: { 1: [1], 2: [2, 3], 3: [2, 3, 4, 5, 6] } };
 
   // ---------- 存档：读的时候逐字段校验 ----------
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -30,7 +35,8 @@
       const x = obj(r);
       skills[id] = { s: Math.min(3, num(x.s)), n: num(x.n), d: date(x.d), ok: num(x.ok), all: num(x.all) };
     });
-    each(obj(v).keys, (i, on) => { if (on === true) keys[i] = true; });
+    // 钥匙的键是岛的编号：别的键名一律不收（旧存档挪钥匙时要拿它去查表，constructor 这种名字会查到别的东西）
+    each(obj(v).keys, (i, on) => { if (on === true && /^\d+$/.test(i)) keys[i] = true; });
     return { skills, keys };
   }
   function readCards(v) {
@@ -51,15 +57,31 @@
     });
     return out;
   }
+  /** 旧版本存档里“打开过的岛”换成现在的编号。 */
+  function moveKeys(sub, keys) {
+    const map = KEY_MOVES[sub];
+    if (!map) return keys;
+    const out = {};
+    Object.keys(keys).forEach(i => (Object.prototype.hasOwnProperty.call(map, i) ? map[i] : []).forEach(n => { out[n] = true; }));
+    return out;
+  }
   function read(raw) {
     const r = obj(raw);
-    const last = {};
-    SUBS.forEach(s => { last[s] = date(obj(r.last)[s]); });
-    return {
+    const last = {}, level = {};
+    SUBS.forEach(s => {
+      last[s] = date(obj(r.last)[s]);
+      const lv = obj(r.level)[s];
+      if (typeof lv === 'string' && /^[a-z0-9]{1,8}$/.test(lv)) level[s] = lv;
+    });
+    const out = {
+      v: VERSION,
       math: readSub(r.math), en: readSub(r.en), why: { cards: readCards(obj(r.why).cards) },
       days: readDays(r.days), last,
-      open: r.open === true // 家长手动把三个园的小岛全部打开
+      open: r.open === true, // 家长手动把三个园的小岛全部打开
+      level                  // 家长选的“从哪个年级学起”（现在只有英语园有）；没选就没有这一项
     };
+    if (num(r.v) < VERSION) ['math', 'en'].forEach(s => { out[s].keys = moveKeys(s, out[s].keys); });
+    return out;
   }
   // 存档不是合法的 JSON：先把原文另存一份，免得下一次保存把它盖掉（和汉字进度的做法一样，清空账户时一起清）
   (function keepBroken() {
@@ -134,6 +156,13 @@
     return isOpen(cfg, i - 1) && passed(cfg.sub, cfg.islands[i - 1]) >= need(cfg.islands[i - 1]);
   }
   function setOpenAll(on) { data.open = !!on; save(); }
+  /** 家长选的年级；没选（自动）是空字符串。各园自己决定“自动”是什么（英语园看年龄档位）。 */
+  const level = sub => data.level[sub] || '';
+  function setLevel(sub, id) {
+    const ok = PARKS[sub] && (PARKS[sub].levels || []).some(l => l.id === id);
+    if (ok) data.level[sub] = id; else delete data.level[sub];
+    save();
+  }
 
   // ---------- 知识卡 ----------
   const card = id => data.why.cards[id] || null;
@@ -187,9 +216,9 @@
     return out;
   }
 
-  /** 清空学习记录。“全部打开”是家长的设置，保留（汉字园清空时也保留设置）。 */
+  /** 清空学习记录。“全部打开”和年级是家长的设置，保留（汉字园清空时也保留设置）。 */
   function reset() {
-    data = Object.assign(read({}), { open: data.open });
+    data = Object.assign(read({}), { open: data.open, level: data.level });
     save();
   }
 
@@ -253,6 +282,11 @@
   function home(app, cfg) {
     const sub = cfg.sub;
     const firstLocked = cfg.islands.findIndex((_, i) => !isOpen(cfg, i));
+    // 按年级分段的园（英语）：今日一练下面一排年级的小按钮，点一下滚到那个年级——岛多，从二年级学起的孩子不用翻四五屏；正在学的年级标出来
+    const firstOf = cfg.islands.map((isl, i) => i).filter(i => cfg.islands[i].group && (i === 0 || cfg.islands[i - 1].group !== cfg.islands[i].group));
+    const at = cfg.startAt ? cfg.startAt() : -1;
+    const jump = firstOf.length > 1 ? `<nav class="grade-jump">${firstOf.map(i => `
+          <button type="button" data-grade="${i}"${i === at ? ' class="on"' : ''}>${cfg.islands[i].group.replace(/（.*）/, '')}</button>`).join('')}</nav>` : '';
     app.innerHTML = `
       ${ui().topbar(`${cfg.icon} ${cfg.title}`, '#/', `<span class="total">★ ${stars(sub)}</span>`)}
       <main class="park-sub" style="--c:${cfg.color}">
@@ -260,42 +294,66 @@
           <span>🎯</span><b>今日一练</b>
           <small>${ROUND} 道题，新的和学过的混着来${today(sub).n ? `　今天练了 ${today(sub).n} 组` : ''}</small>
         </a>
+        ${jump}
         ${cfg.islands.map((isl, i) => {
           const open = isOpen(cfg, i);
           const got = passed(sub, isl);
+          // 按年级分段的园（英语）：每个年级的第一个岛前面加一条年级的标签
+          const tag = firstOf.includes(i) ? `<h3 class="grade-tag" id="grade-${i}"><span>${isl.group}</span></h3>` : '';
           const head = `<h2 class="section">${isl.icon} ${isl.name}
             <small>${open ? `${got} / ${isl.skills.length} 关有星${got === isl.skills.length ? ' 🏆' : ''}` : '🔒 还没开启'}</small></h2>`;
           if (open) {
-            return `<section class="island">${head}<div class="skill-grid">${isl.skills.map(k => `
+            return `${tag}<section class="island">${head}<div class="skill-grid">${isl.skills.map(k => `
               <a class="skill-card" href="#/${sub}/${k.id}">
                 <span class="skill-icon">${k.icon}</span><b>${k.name}</b>${qStars(skill(sub, k.id).s)}
               </a>`).join('')}</div></section>`;
           }
           const prev = cfg.islands[i - 1];
           const more = Math.max(1, need(prev) - passed(sub, prev));
-          return `<section class="island locked">${head}
-            <div class="theme-chips">${isl.skills.map(k => `<span>${k.icon} ${k.name}</span>`).join('')}</div>
+          // 岛多的园（英语有 16 个）：锁着的岛只有最近的那个列出关卡，后面的只留一行名字
+          const chips = cfg.compact && i !== firstLocked ? ''
+            : `<div class="theme-chips">${isl.skills.map(k => `<span>${k.icon} ${k.name}</span>`).join('')}</div>`;
+          return `${tag}<section class="island locked">${head}
+            ${chips}
             ${i === firstLocked ? `<p class="hint left">在「${prev.name}」再拿到 ${more} 关的星星就开启。已经会了？
               <a class="btn small" href="#/${sub}/key/${i}">🗝️ 开门挑战</a></p>` : ''}
           </section>`;
         }).join('')}
       </main>`;
+    app.querySelectorAll('.grade-jump button').forEach(b => b.addEventListener('click', () => {
+      const tag = document.getElementById('grade-' + b.dataset.grade);
+      if (!tag) return;
+      // 滚到哪儿自己算：顶栏是吸顶的，要让出它的高度。不用 scrollIntoView 加 scroll-margin-top——iOS 14 以前的 Safari 不认后者，标签会钻到顶栏底下
+      const bar = app.querySelector('.topbar');
+      const top = Math.max(0, Math.round(tag.getBoundingClientRect().top + window.pageYOffset - (bar ? bar.offsetHeight : 0) - 12));
+      if ('scrollBehavior' in document.documentElement.style) window.scrollTo({ top, behavior: 'smooth' });
+      else window.scrollTo(0, top); // 老浏览器不会慢慢滚，直接到位
+    }));
   }
 
   // ---------- 出题：今日一练、开门挑战 ----------
   const openSkills = cfg => cfg.islands.flatMap((isl, i) => (isOpen(cfg, i) ? isl.skills : []));
-  /** 今日一练：5 道“正在学的”（最远过关处的后面两关）+ 3 道已经过关的。 */
+  /** 今日一练：5 道“正在学的”（两关）+ 3 道已经过关的。 */
   function dailyQuestions(cfg) {
     const list = openSkills(cfg);
     const sub = cfg.sub;
-    const far = list.reduce((m, k, i) => (skill(sub, k.id).s > 0 ? i : m), -1);
-    // 还没有任何过关记录：从年龄档位对应的那个岛开始，不让大孩子从“数到 5”做起
-    const start = far >= 0 ? far + 1
-      : Math.max(0, list.indexOf(cfg.islands[Math.max(0, cfg.tierOpen() - 2)].skills[0]));
-    const ahead = list.slice(start).concat(list.slice(0, start)).filter(k => skill(sub, k.id).s < 3);
+    const s = k => skill(sub, k.id).s;
+    const from = i => Math.max(0, list.indexOf(cfg.islands[Math.max(0, i)].skills[0]));
+    let ahead;
+    if (cfg.startAt) {
+      // 能选年级的园（英语）：从所选年级的第一个岛起，按顺序找还没拿过星的关卡，再是没到三星的；这个年级以后的都三星了，才轮到前面年级的。
+      // 不按“最远过关处”：小岛重新排过、中间插了新岛（旧版本玩过“读句子”的孩子），新岛也不会被跳过去
+      const at = from(cfg.startAt()), after = list.slice(at);
+      ahead = after.filter(k => s(k) === 0).concat(after.filter(k => s(k) > 0), list.slice(0, at)).filter(k => s(k) < 3);
+    } else {
+      // 最远过关处的后面两关。还没有任何过关记录：从年龄档位对应的那个岛开始，不让大孩子从“数到 5”做起
+      const far = list.reduce((m, k, i) => (s(k) > 0 ? i : m), -1);
+      const start = far >= 0 ? far + 1 : from(cfg.tierOpen() - 2);
+      ahead = list.slice(start).concat(list.slice(0, start)).filter(k => s(k) < 3);
+    }
     // 全部三星了：随机挑两关，不要老是最前面的“数到 5”
     const front = (ahead.length ? ahead : HZ.shuffle(list)).slice(0, 2);
-    const done = HZ.shuffle(list.filter(k => skill(sub, k.id).s > 0 && !front.includes(k))).slice(0, 3);
+    const done = HZ.shuffle(list.filter(k => s(k) > 0 && !front.includes(k))).slice(0, 3);
     const plan = [...done, front[0], front[0], front[0], ...Array(ROUND).fill(front[front.length - 1])].slice(0, ROUND);
     return cfg.pick(plan.map(k => k.id));
   }
@@ -398,6 +456,7 @@
   }
 
   // ---------- 家长页 ----------
+  const withLevels = () => SUBS.map(s => PARKS[s]).filter(c => c && c.levels);
   function parentHtml() {
     const rate = r => (r.all ? `${Math.round(r.ok / r.all * 100)}%（${r.ok} / ${r.all}）` : '—');
     const row = sub => {
@@ -416,7 +475,13 @@
           ${row('math')}${row('en')}
           <tr><th>${PARKS.why.icon} ${PARKS.why.title}</th><td><b>${cardCount()}</b> / ${PARKS.why.total} 张知识卡</td><td>${w.n} 个问题</td><td>${rate(w)}</td></tr>
         </table>
-        <p class="hint left">一关 8 道题，第一次就答对 6 道以上才有星星；一个岛上七成的关卡有星，下一个岛开启。一开始打开几个小岛看年龄档位（在下面的设置里）：萌芽 2 个，成长 4 个。孩子已经会了的内容，可以让孩子做“开门挑战”，或者在这里直接全部打开。</p>
+        <p class="hint left">一关 8 道题，第一次就答对 6 道以上才有星星；一个岛上七成的关卡有星，下一个岛开启。一开始打开几个小岛：数学园看年龄档位（在下面的设置里，萌芽 2 个，成长 4 个）；英语园按美国学校的进度分成 Pre-K、K 年级、一年级、二年级，开到下面所选的年级为止，今日一练也从这个年级出题。孩子已经会了的内容，可以让孩子做“开门挑战”，或者在这里直接全部打开。</p>
+        ${withLevels().map(c => `<label class="field">${c.levelLabel}
+          <select id="park-level-${c.sub}">
+            <option value="">${c.levelAuto}</option>
+            ${c.levels.map(l => `<option value="${l.id}"${level(c.sub) === l.id ? ' selected' : ''}>${l.name}</option>`).join('')}
+          </select>
+        </label>`).join('')}
         <label class="field">小岛解锁
           <button class="btn" id="park-open">${data.open ? '已全部打开，点击恢复按进度开启' : '直接打开三个园的全部小岛'}</button>
         </label>
@@ -424,6 +489,8 @@
   }
   function bindParent(rerender) {
     document.getElementById('park-open').addEventListener('click', () => { setOpenAll(!data.open); rerender(); });
+    withLevels().forEach(c => document.getElementById(`park-level-${c.sub}`)
+      .addEventListener('change', e => { setLevel(c.sub, e.target.value); rerender(); }));
   }
 
   window.HZPark = {
@@ -431,7 +498,7 @@
     register, gate, page, parentHtml, bindParent, reset,
     skill, stars, totalStars, isOpen, finishRound, finishMixed, recommend, recent,
     card, learnCard, recallCard, dueCards, whyDone, whyCredit, cardCount,
-    openAll: () => data.open, setOpenAll,
+    openAll: () => data.open, setOpenAll, level, setLevel,
     dailyQuestions, keyQuestions,
     _read: read // 自测用
   };

@@ -1,7 +1,7 @@
 // 数学园、英语园、十万个为什么里所有会朗读的话。
 // 浏览器里用它拼句子；tools/list-texts.mjs 也加载它来列出全部文本，交给 tools/make-audio.py 合成录音。
 // 中文句子用中文声音，不含汉字的（英语）用英语声音，由 make-audio.py 按文本自动区分。
-// 所以：改了这里、或者改了 math-gen.js / english-data.js / why-data.js 里的文字之后，要重新运行 make-audio.py。
+// 所以：改了这里、或者改了 math-gen.js / english-data.js / english-phonics-data.js / why-data.js 里的文字之后，要重新运行 make-audio.py。
 (function () {
   'use strict';
   const D = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
@@ -27,6 +27,8 @@
     letterFind: L => `Find the letter. ${L}.`,
     /** “B is for ball.”；X 没有常见的 X 开头的词，用 box：“Box ends with X.” */
     letterWord: (L, word) => (L === 'X' ? `${word[0].toUpperCase()}${word.slice(1)} ends with X.` : `${L} is for ${word}.`),
+    /** “Cat ends with T.” */
+    endsWith: (word, L) => `${word[0].toUpperCase()}${word.slice(1)} ends with ${L}.`,
 
     fixed: {
       praise: ['真棒！', '答对啦！', '好厉害！', '太聪明了！'],
@@ -79,6 +81,17 @@
       enSpell: '按顺序点字母，把这个词拼出来。',
       enSight: '听一听，找出这个词。',
       enSentence: '自己读一读句子，找出对应的图。读不出来，可以点喇叭。',
+      enRhyme: '听一听，哪个词和它押韵？押韵就是结尾的音一样。',
+      enSame: '听一听，哪个词开头的音和它一样？',
+      enLast: '听一听，这个词的最后一个字母是哪个？',
+      enMid: '听一听，中间缺了哪个字母？',
+      enChunk: '听一听，缺了哪两个字母？',
+      enPair: '听一听，是哪个词？看清楚结尾有没有多一个字母。',
+      enPlural: '不止一个的时候，这个词怎么写？',
+      enCompound: '两个词合成一个新词。后面一半是哪个？',
+      enShort: '这两个词缩短以后怎么写？',
+      enLong: '这个缩写，原来是哪两个词？',
+      enRiddle: '自己读一读，猜一猜是什么。读不出来，可以点喇叭。',
       // 十万个为什么
       whyQuiz: '考考你。',
       whyGot: '答对了！这张知识卡是你的了。',
@@ -88,7 +101,7 @@
       recallMiss: '忘记了没关系，再看一遍就记住了。'
     },
 
-    /** 列出全部要录音的文本（去重）。win 上要有 HZMathGen、PARK_EN、PARK_WHY。 */
+    /** 列出全部要录音的文本（去重）。win 上要有 HZMathGen、PARK_EN、PARK_PHON、PARK_WHY。 */
     all(win) {
       const out = new Set();
       const add = t => { if (typeof t === 'string' && t.trim()) out.add(t); };
@@ -101,6 +114,11 @@
       en.sets.forEach(s => s.words.forEach(w => add(w[0])));
       en.sight.forEach(g => g.words.forEach(add));
       en.sentences.forEach(g => g.items.forEach(it => add(it.t)));
+      const ph = win.PARK_PHON;
+      ph.texts().forEach(add);
+      // “第一个字母”“最后一个字母”答对以后念的那一句
+      Object.values(ph.starts).forEach(g => g.split(' ').forEach(w => add(this.letterWord(w[0].toUpperCase(), w))));
+      Object.keys(ph.lasts).forEach(L => ph.lasts[L].split(' ').forEach(w => add(this.endsWith(w, L))));
       win.PARK_WHY.items.forEach(it => {
         add(it.q);
         it.pages.forEach(p => add(p.t));

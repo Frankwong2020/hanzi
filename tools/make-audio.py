@@ -36,6 +36,12 @@ MIN_BYTES = 1500                # 小于这个大小多半是合成失败的空�
 FFMPEG = shutil.which("ffmpeg")
 TAIL_SILENCE = 0.15             # 每段末尾保留多少秒停顿
 TRIM_TAG = f"trim{TAIL_SILENCE}" if FFMPEG else "raw"  # 进哈希：裁剪方式变了就全部重做
+# 单念时合成器会读成另一个音的词：喂给合成器的写法换一下。程序里显示的字、清单里的文本都不变；
+# 写法进哈希，改了会重新合成。
+#   live：单念被读成 /laɪv/（“现场的”，和 five 押韵）；常见词表里教的是动词 /lɪv/（和 give 押韵）。
+#         2026-12-31 量过元音：写 live 和 five、my 一档，写 liv 和 give、lived 一档。
+# 同一批查过没问题的：read 单念是 /riːd/，does 是 /dʌz/。
+SPEAK_AS = {"live": "liv"}
 
 
 def list_texts() -> list[str]:
@@ -56,7 +62,7 @@ def voice_for(text: str) -> tuple[str, str]:
 
 def file_id(text: str) -> str:
     voice, rate = voice_for(text)
-    return hashlib.sha1(f"{voice}|{rate}|{TRIM_TAG}|{text}".encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha1(f"{voice}|{rate}|{TRIM_TAG}|{SPEAK_AS.get(text, text)}".encode("utf-8")).hexdigest()[:12]
 
 
 async def trim_tail(src: Path, dest: Path) -> None:
@@ -81,7 +87,7 @@ async def synth(text: str, dest: Path, sem: asyncio.Semaphore) -> str | None:
         for attempt in range(1, RETRIES + 1):
             try:
                 voice, rate = voice_for(text)
-                await edge_tts.Communicate(text, voice, rate=rate).save(str(tmp))
+                await edge_tts.Communicate(SPEAK_AS.get(text, text), voice, rate=rate).save(str(tmp))
                 if tmp.stat().st_size < MIN_BYTES:
                     raise ValueError(f"文件过小（{tmp.stat().st_size} 字节）")
                 if FFMPEG:
